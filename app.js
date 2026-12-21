@@ -1,0 +1,752 @@
+/* Backyard wind fish. Plain JavaScript, no build step. */
+'use strict';
+
+/* ===== Stations: to add one, add one line here. =====
+   start: 'sock' shows a gray windsock until it has a reading, 'dot' shows a dot.
+   side:  'left' puts the label on the left of the point (otherwise it goes right). */
+const STATIONS = [
+  { id: 'KCABETHE22', name: 'Station 22',       lat: 38.017, lon: -121.629, start: 'sock' },
+  { id: 'KCABETHE36', name: 'Station 36',       lat: 38.013, lon: -121.634, start: 'sock', side: 'left' },
+  { id: 'KCABETHE38', name: 'North Willow',     lat: 38.041, lon: -121.631, start: 'dot' },
+  { id: 'KCABETHE35', name: 'Piper Rd',         lat: 38.030, lon: -121.622, start: 'dot' },
+  { id: 'KCAOAKLE78', name: 'Sandmound',        lat: 37.997, lon: -121.625, start: 'dot' },
+  { id: 'KCAOAKLE96', name: 'Hotel California', lat: 37.988, lon: -121.632, start: 'dot' },
+];
+const STATION_PAGE = 'https://www.wunderground.com/dashboard/pws/';
+
+/* ===== Settings ===== */
+// The last few readings, newest first. ("/latest" sometimes sends a blank copy of a
+// reading that the list has in full, so the page reads the list instead.)
+const BYRON_URL = 'https://api.weather.gov/stations/KC83/observations?limit=6';
+const BYRON_EVERY = 5 * 60 * 1000;
+const BYRON_SPOT = { name: 'Byron Airport', lat: 37.8276, lon: -121.6244 };   // from api.weather.gov/stations/KC83
+const MAPLIBRE = 'https://cdn.jsdelivr.net/npm/maplibre-gl@6.21.0/dist/maplibre-gl.mjs';
+const STREET = 'https://tiles.openfreemap.org/styles/liberty';
+const SATELLITE = {
+  version: 8,
+  sources: { usgs: {
+    type: 'raster', tileSize: 256, maxzoom: 16,
+    tiles: ['https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}'],
+    attribution: 'USDA, USGS The National Map: Orthoimagery',
+  } },
+  layers: [{ id: 'usgs', type: 'raster', source: 'usgs' }],
+};
+const EXAMPLE_MPH = 7;
+const OPEN_ZOOM_IN = 2;     // open this many zoom levels closer than "all six stations fit"
+const OLD_MS = 2 * 60 * 60 * 1000;
+
+/* ===== From the approved animation (Appendix A), unchanged ===== */
+const names=[[1,'Calm'],[4,'Light air'],[8,'Light breeze'],[13,'Gentle breeze'],[19,'Moderate breeze'],[25,'Fresh breeze'],[32,'Strong breeze'],[39,'Near gale'],[47,'Gale'],[55,'Strong gale'],[64,'Storm'],[74,'Violent storm'],[96,'Category 1 hurricane'],[111,'Category 2 hurricane'],[130,'Category 3 hurricane'],[157,'Category 4 hurricane'],[1e9,'Category 5 hurricane']];
+const hex=h=>[1,3,5].map(i=>parseInt(h.substr(i,2),16)),cl=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
+const ramp=(st,w)=>{let i=0;while(i<st.length-2&&w>st[i+1][0])i++;const[a,c]=st[i],[b,d]=st[i+1],t=cl((w-a)/(b-a)),x=hex(c),y=hex(d);return'rgb('+x.map((v,k)=>Math.round(v+(y[k]-v)*t))+')'};
+const TOP=[[18,'#74c4ee'],[45,'#8ba3b1'],[74,'#7b8fa0'],[110,'#506173'],[160,'#1a2332']],LOW=[[18,'#cdeefa'],[45,'#c5d1d6'],[74,'#b0bcc3'],[110,'#84929c'],[160,'#465261']],SEA=[[18,'#3f9fc9'],[45,'#4e8799'],[74,'#3f697b'],[160,'#25414f']],FAR=[[18,'#6bbbdc'],[45,'#77a5b3'],[74,'#5d8493'],[160,'#3a5866']];
+
+function scene(g,W,H,w,ph){
+ const s=H/430;g.save();g.translate(W-600*s,H-430*s);g.scale(s,s);
+ const x0=600-W/s,y0=430-H/s;
+ const F=(c,d)=>{g.fillStyle=c;g.fill(new Path2D(d))},S=(c,l,d)=>{g.strokeStyle=c;g.lineWidth=l;g.lineCap=g.lineJoin='round';g.stroke(new Path2D(d))},O=(c,x,y,r)=>{g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,7);g.fill()};
+ const sky=g.createLinearGradient(0,y0,0,330);sky.addColorStop(0,ramp(TOP,w));sky.addColorStop(1,ramp(LOW,w));g.fillStyle=sky;g.fillRect(x0,y0,W/s,H/s);
+ const gray=cl((w-30)/90),n=3+Math.round(gray*3);
+ for(let i=0;i<n;i++){const x=((530+i*233+ph*(7+i*2))%(900-x0))+x0-150,y=72+i*53%95,k=1+gray*.7,c=`rgba(${255-gray*165},${255-gray*150},${255-gray*135},${.75})`;g.fillStyle=c;g.beginPath();[[-30,8,22],[0,0,30],[32,8,22]].forEach(q=>{g.moveTo(x+q[0]*k+q[2]*k,y+q[1]);g.arc(x+q[0]*k,y+q[1],q[2]*k,0,7)});g.fill()}
+ F(ramp([[18,'#8cc77a'],[74,'#6f9070'],[160,'#40584c']],w),`M${Math.min(0,x0)} 314 L0 316 Q90 302 200 312 T420 308 T600 312 V340 H${Math.min(0,x0)}Z`);
+ g.fillStyle=ramp(FAR,w);g.fillRect(x0,326,600-x0,104);
+ // water: same level always, only the waves grow
+ const A=w<1?0:Math.min(20,.5+w*.13);
+ const row=(y,k,a,c,i)=>{g.fillStyle=c;g.beginPath();g.moveTo(x0-5,435);for(let x=x0-5;x<=605;x+=5)g.lineTo(x,y-a*((Math.exp(Math.sin(x*k-ph*(1.1+i*.12)+i*2))-.37)/2.35-.35));g.lineTo(605,435);g.fill();g.fillStyle=`rgba(255,255,255,${.2-i*.065})`;g.fill();
+  const f=cl((w-12)/16);for(let m=-3+Math.floor(x0*k/6.283);m<14;m++){const x=(ph*(1.1+i*.12)-i*2+Math.PI/2+2*Math.PI*(m+Math.floor(-ph*(1.1+i*.12)/6.283)))/k;if(x<x0-20||x>620)continue;
+   if(f>0){const l=(7+a*1.3)*f;S(`rgba(255,255,255,${.35+.6*f})`,1.5+a*.17,`M${x-l} ${y-a*.42+a*.35} Q${x-l*.2} ${y-a*.8} ${x+l*.7} ${y-a*.4}`)}
+   else if(w>=1)S('rgba(213,240,250,.9)',2.5,`M${x-20} ${y+7} q10 -5 20 0 t20 0`);
+   if(w>73)for(let d=0;d<3;d++)O('rgba(255,255,255,.7)',x+8+d*9,y-a*.8-3-d*3,1.6)}};
+ const sea=ramp(SEA,w);row(345,.075,A*.55,sea,0);row(364,.058,A*.8,sea,1);row(386,.046,A,sea,2);
+ F(ramp([[18,'#3d8545'],[160,'#1f4a31']],w),'M140 396 C180 366 232 354 300 354 H600 V408 C470 414 250 412 140 396Z');F(ramp([[18,'#56a555'],[74,'#4a8a50'],[160,'#2f603c']],w),'M146 391 C184 364 234 354 300 354 H600 V398 C470 404 252 403 146 391Z');
+ row(416,.042,Math.min(A,9),sea,3);
+ // house
+ F('rgba(0,0,0,.14)','M352 370 H532 L570 384 H384Z');F('#fff3dc','M352 266h180v104h-180z');F('#e6cfa9','M492 266h40v104h-40z');F('#a93a2b','M337 271 L388 206 H496 L547 271Z');F('#c94f3c','M337 271 L388 206 H451 L464 271Z');F('#1d5d80','M428 310h34v60h-34z');O('#ffd23f',455,341,3);
+ const win='M372 294h34v32h-34zM482 294h34v32h-34z';F(w>60?'#ffdc73':'#8ccbea',win);S('#fff',3,win+'M389 294v32M499 294v32');
+ // palm
+ const b=cl(w/160),j=Math.sin(ph*2.1)*(1+b*5)*cl(w/8),tx=266+b*62+j,ty=258+b*50;
+ S('#9a6a3c',11,`M258 376 Q${254+b*4} ${318-b*4} ${tx} ${ty}`);
+ for(let i=1;i<6;i++){const t=i/6,x=(1-t)**2*258+2*t*(1-t)*(254+b*4)+t*t*tx,y=(1-t)**2*376+2*t*(1-t)*(318-b*4)+t*t*ty;S('#75482c',2.5,`M${x-5} ${y} l10 1`)}
+ const c=cl(w/90)*.9;[[158,0],[22,0],[118,0],[62,0],[-158,1],[-24,1],[-68,1]].forEach(([d,h],i)=>{const q=(d+(((i-3)*15+4)-d)*c+Math.sin(ph*3.2+i*1.3)*(1+cl(w/40)*7)*cl(w/4))*Math.PI/180,l=56,ex=Math.cos(q)*l,ey=Math.sin(q)*l+15*(1-c),mx=Math.cos(q)*l*.5,my=Math.sin(q)*l*.5-13*(1-c),nx=-Math.sin(q)*8,ny=Math.cos(q)*8;
+  F(h?'#46a35a':'#2f8545',`M${tx} ${ty} Q${mx+nx+tx} ${my+ny+ty} ${tx+ex} ${ty+ey} Q${mx-nx+tx} ${my-ny+ty} ${tx} ${ty}Z`)});O('#75482c',tx-3,ty+5,5);O('#75482c',tx+5,ty+6,5);
+ S(w>70?'#a9b8c3':'#536977',5,'M388 212 V42');O('#ffd23f',388,38,6);
+ const dim=cl((w-60)/100)*.3;if(dim){g.fillStyle=`rgba(18,28,44,${dim})`;g.fillRect(x0,y0,W/s,H/s)}
+ fish(g,402,84,160,27,w,ph);
+ if(w>14&&w<74){const k=Math.min(14,w/5|0);for(let i=0;i<k;i++){const l=22+w*.6,x=((i*173+ph*(70+i%4*18))%(600-x0+l))+x0-l;S('rgba(255,255,255,.55)',2,`M${x} ${30+i*61%270} h${l}`)}}
+ if(w>=74){const k=30+(w-74)*.8|0;let d='';for(let i=0;i<k;i++){const x=((i*97+ph*60)%(680-x0))+x0-40,y=(i*61+ph*26)%440-10;d+=`M${x} ${y}l${20+w*.09} ${11-w*.03}`}S('rgba(215,230,240,.5)',1.6,d)}
+ g.restore();
+}
+function fish(g,x0,y0,L,H,w,ph){
+ const N=44,X=[x0],Y=[y0],An=[],droop=1.4*Math.exp(-((w/7)**1.1)),amp=w<1?.02:(.1+.36*cl(w/18))*(1-.5*cl(w/150)),wv=5.2+3*cl(w/120),toss=Math.sin(ph*1.3)*.07*cl(w/40);
+ for(let i=0;i<=N;i++){const t=i/N,a=droop+toss+Math.sin(t*wv-ph*2.4)*amp*Math.min(1,t*2.2);An.push(a);X.push(X[i]+Math.cos(a)*L/N);Y.push(Y[i]+Math.sin(a)*L/N)}
+ const full=.62+.38*cl(w/9),P=(u,v)=>{const q=cl(u)*N,k=Math.min(N,q|0),f=q-k,a=An[k],m=v*H*(u<.06?1:full);return[X[k]+(X[k+1]-X[k])*f-Math.sin(a)*m,Y[k]+(Y[k+1]-Y[k])*f+Math.cos(a)*m]};
+ const h=u=>u<.4?.8+.2*Math.sin(u/.4*Math.PI/2):u<.8?1-.64*(.5-.5*Math.cos((u-.4)/.4*Math.PI)):.36+.62*((u-.8)/.2)**1.2;
+ const line=p=>{g.beginPath();p.forEach(q=>g.lineTo(...P(...q)))},U=[...Array(41)].map((_,i)=>i/40),B=U.filter(u=>u<=.8);
+ const f=(c,p)=>{line(p);g.fillStyle=c;g.fill()},st=(c,l,p)=>{line(p);g.strokeStyle=c;g.lineWidth=l;g.lineCap='round';g.stroke()};
+ g.strokeStyle='#536977';g.lineWidth=1.5;g.beginPath();[-.8,.8].forEach(v=>{g.moveTo(388,y0-8);g.lineTo(...P(0,v))});g.stroke();
+ f('#f26a21',[...U.map(u=>[u,-h(u)]),[.9,0],...[...U].reverse().map(u=>[u,h(u)])]);
+ f('#fff6e6',[...B.map(u=>[u,h(u)*.5]),...[...B].reverse().map(u=>[u,h(u)])]);
+ f('#b83a12',[[.34,.62],[.44,.7],[.53,1.35],[.42,1.2]]);
+ [.32,.41,.5,.59,.68].forEach((u,k)=>(k%2?[-.62,-.12]:[-.8,-.35,.1]).forEach(v=>st('rgba(255,255,255,.85)',2,[...Array(7)].map((_,j)=>{const t=Math.PI*(-.5+j/6);return[u+.045*Math.cos(t),(v+.24*Math.sin(t))*h(u)]}))));
+ st('#b83a12',3.6,[...Array(9)].map((_,j)=>{const t=Math.PI*(-.5+j/8);return[.2+.05*Math.cos(t),.9*Math.sin(t)*h(.22)]}));
+ [-1,-.55,.55,1].forEach(v=>st('#b83a12',2.2,[[.83,v*.3],[.95,v*.72]]));
+ const e=P(.115,-.25);[['#fff',.27],['#12293d',.14]].forEach(([c,r])=>{g.fillStyle=c;g.beginPath();g.arc(e[0],e[1],H*r,0,7);g.fill()});
+ g.save();g.translate(x0,y0);g.rotate(An[0]);g.beginPath();g.ellipse(0,0,H*.2,H*.82,0,0,7);g.fillStyle='#b83a12';g.fill();g.strokeStyle='#fff';g.lineWidth=3.2;g.stroke();g.restore();
+}
+
+/* ===== A short phrase for each wind level, in the same order as names ===== */
+const phrases = [
+  'Smoke rises straight up.', 'Smoke drifts a little.', 'Leaves rustle.', 'Flags flutter.',
+  'Dust and paper blow.', 'Small trees sway.', 'Big branches move.', 'Hard to walk against.',
+  'Twigs snap off trees.', 'Roof shingles blow off.', 'Trees fall over.', 'Damage everywhere.',
+  'Stay inside!', 'Stay inside!', 'Stay inside!', 'Stay inside!', 'Stay inside!',
+];
+
+/* ===== Helpers ===== */
+const $ = id => document.getElementById(id);
+const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+const POINTS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+const byId = Object.fromEntries(STATIONS.map(s => [s.id, s]));
+const level = v => names.findIndex(n => v < n[0]);
+const windWords = v => { const i = level(v); return names[i][1] + '. ' + phrases[i]; };
+const isOld = t => Date.now() - t > OLD_MS;
+const compass = deg => POINTS[Math.round((((deg % 360) + 360) % 360) / 22.5) % 16];
+const okMph = v => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 200;
+
+// Time he typed something, on this device. Adds the date if it was another day.
+function when(t) {
+  const d = new Date(t), now = new Date();
+  const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  return d.toDateString() === now.toDateString() ? time
+    : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ', ' + time;
+}
+
+/* ===== What the page remembers (this device only; works without it) ===== */
+const store = (() => {
+  const KEY = 'windfish.v1';
+  let mem = {};
+  try { mem = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { mem = {}; }
+  if (!mem || typeof mem !== 'object') mem = {};
+  return {
+    get: k => mem[k],
+    set(k, v) { mem[k] = v; try { localStorage.setItem(KEY, JSON.stringify(mem)); } catch (e) { /* storage off: keep going */ } },
+  };
+})();
+
+let my = (m => (m && okMph(m.mph) && Number.isFinite(m.t) && (m.how === 'spins' || m.how === 'mph')) ? m : null)(store.get('my'));
+const entries = {};
+{
+  const saved = store.get('stations') || {};
+  for (const s of STATIONS) {
+    const e = saved[s.id];
+    if (e && okMph(e.mph) && Number.isFinite(e.t) && (e.dir == null || (Number.isInteger(e.dir) && e.dir >= 0 && e.dir < 16))) {
+      entries[s.id] = { mph: e.mph, dir: e.dir == null ? null : e.dir, t: e.t };
+    }
+  }
+}
+const saveEntries = () => store.set('stations', entries);
+
+/* ===== The fish scene ===== */
+let play = null;          // slider value while "just trying it out"
+let running = true;       // Pause button
+let target = EXAMPLE_MPH, w = EXAMPLE_MPH, ph = 2, last = 0;
+const moving = () => running && !reduce.matches;
+const fit = c => { const d = Math.min(2, devicePixelRatio || 1), W = c.clientWidth, H = c.clientHeight; c.width = W * d; c.height = H * d; const g = c.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); return [g, W, H]; };
+let live = null;
+const paint = () => { if (live && live[1]) scene(...live, w, ph); };
+
+function render() {
+  const v = play != null ? play : my ? my.mph : EXAMPLE_MPH;
+  const r = Math.round(v), words = windWords(r);
+  $('mph').textContent = r;
+  $('about').hidden = !(play == null && my && my.how === 'spins');
+  $('name').textContent = words;
+  $('tag').textContent = play != null ? 'Simulated wind' : my ? 'My wind, ' + when(my.t) : 'Demo wind';
+  $('back').hidden = play == null;
+  $('note').hidden = r < 74;
+  $('read').classList.toggle('d', r >= 55);
+  const slider = $('try');
+  slider.value = Math.min(160, r);
+  slider.setAttribute('aria-valuetext', `${r} mph, ${names[level(r)][1]}`);
+  $('live').setAttribute('aria-label', `Koi windsock on a pole by a house, in ${r} mph wind. ${words}`);
+  target = v;
+  if (!moving()) { w = target; paint(); }
+}
+
+$('try').addEventListener('input', e => { play = +e.target.value; render(); });
+$('back').addEventListener('click', () => { play = null; render(); $('try').focus(); });
+$('stop').addEventListener('click', () => {
+  running = !running;
+  $('stop').textContent = running ? 'Pause' : 'Play';
+  if (!running) { w = target; paint(); drawAllSocks(); paintByron(); }
+});
+const motionPref = () => { $('stop').hidden = reduce.matches; if (reduce.matches) { w = target; paint(); bw = bTarget(); paintByron(); drawAllSocks(); } };
+reduce.addEventListener ? reduce.addEventListener('change', motionPref) : reduce.addListener(motionPref);
+
+/* ===== "My wind" form ===== */
+const FIELDS = {
+  spins:  { el: 'spins',  min: 0, max: 2000, whole: true, empty: 'Type how many spins you counted in one minute.', bad: 'Spins should be a whole number from 0 to 2000, like 118.' },
+  inches: { el: 'inches', min: 1, max: 24,   empty: 'Type how far it is from the middle to a cup, in inches.', bad: 'Middle to cup should be a number of inches from 1 to 24, like 4.' },
+  mph:    { el: 'mymph',  min: 0, max: 200,  empty: 'Type the wind speed in mph.', bad: 'The wind speed should be a number from 0 to 200 mph, like 12.' },
+  emph:   { el: 'emph',   min: 0, max: 200,  empty: 'Type the wind speed in mph.', bad: 'The wind speed should be a number from 0 to 200 mph, like 12.' },
+};
+function readField(f) {
+  const el = $(f.el), s = el.value.trim().replace(',', '.');
+  if (!s) return { el, err: f.empty };
+  if (!/^(\d+\.?\d*|\.\d+)$/.test(s)) return { el, err: f.bad };
+  const v = +s;
+  if (v < f.min || v > f.max || (f.whole && v % 1)) return { el, err: f.bad };
+  return { el, v };
+}
+function showErr(box, el, msg) { box.textContent = msg; if (el) { el.setAttribute('aria-invalid', 'true'); el.focus(); } }
+function clearErr(box, ids) { box.textContent = ''; ids.forEach(id => $(id).removeAttribute('aria-invalid')); }
+
+const howNow = () => $('myform').querySelector('input[name=how]:checked').value;
+function showHow() {
+  const spins = howNow() === 'spins';
+  $('f-spins').hidden = $('f-inches').hidden = !spins;
+  $('f-mph').hidden = spins;
+  clearErr($('myerr'), ['spins', 'inches', 'mymph']);
+}
+$('myform').querySelectorAll('input[name=how]').forEach(r => r.addEventListener('change', showHow));
+
+$('myform').addEventListener('submit', e => {
+  e.preventDefault();
+  const box = $('myerr');
+  clearErr(box, ['spins', 'inches', 'mymph']);
+  $('myres').textContent = '';
+  const how = howNow(), t = Date.now();
+  let mph, msg;
+  if (how === 'spins') {
+    const a = readField(FIELDS.spins), b = readField(FIELDS.inches);
+    if (a.err) return showErr(box, a.el, a.err);
+    if (b.err) return showErr(box, b.el, b.err);
+    store.set('inches', b.v);
+    mph = a.v * b.v * 2 * Math.PI * 60 / 63360 * 2.5;
+    if (mph > 200) return showErr(box, a.el, `That works out to about ${Math.round(mph)} mph, faster than this page can show. Try counting again.`);
+    my = { mph, how, spins: a.v, inches: b.v, t };
+    msg = `${a.v} spins at ${b.v} inches is about ${Math.round(mph)} mph.`;
+  } else {
+    const c = readField(FIELDS.mph);
+    if (c.err) return showErr(box, c.el, c.err);
+    mph = c.v;
+    my = { mph, how, t };
+    msg = `Flying the fish at ${Math.round(mph)} mph.`;
+  }
+  store.set('my', my);
+  $('myres').textContent = msg;
+  play = null;
+  render();
+  renderBars();
+});
+
+function restoreForm() {
+  const inches = store.get('inches');
+  if (typeof inches === 'number' && inches >= 1 && inches <= 24) $('inches').value = inches;
+  if (my) {
+    $('myform').querySelector(`input[name=how][value=${my.how}]`).checked = true;
+    if (my.how === 'spins' && Number.isFinite(my.spins)) $('spins').value = my.spins;
+    if (my.how === 'mph') $('mymph').value = +my.mph.toFixed(1);
+  }
+  showHow();
+}
+
+/* ===== A name for the title, kept only in this device's browser ===== */
+function showName() {
+  const n = store.get('name'), name = typeof n === 'string' ? n.trim().slice(0, 16) : '';
+  const title = name ? `${name}'s backyard wind fish` : 'Backyard wind fish';
+  $('read').querySelector('h1').textContent = title;
+  document.title = title;
+  $('kid').value = name;
+  $('noname').hidden = !name;
+}
+$('nameform').addEventListener('submit', e => {
+  e.preventDefault();
+  store.set('name', $('kid').value.trim().slice(0, 16) || null);
+  showName();
+  $('whose').open = false;
+});
+$('noname').addEventListener('click', () => { store.set('name', null); showName(); $('kid').focus(); });
+
+/* ===== Map windsocks ===== */
+// A tapered tube of five bands. The wide end sits on (0,0). "from" is degrees
+// the wind comes from; the tube points downwind (from + 180). Weak wind makes it
+// shorter and droop toward the ground (screen down, since north is always up).
+const SOCK_ON = { len: 84, w0: 11, w1: 5.5, a: '#f26a21', b: '#ffffff', edge: '#12293d' };
+const SOCK_OFF = { len: 44, w0: 8, w1: 4, a: '#9aa6ae', b: '#dfe5e9', edge: '#5b6a75' };
+function sockShape(mph, from, t, look) {
+  const st = 1 - Math.exp(-mph / 8);
+  const len = look === SOCK_OFF ? look.len : look.len * (0.45 + 0.55 * st);
+  const down = Math.PI / 2;
+  const dirA = from == null ? down : ((from + 180) % 360 - 90) * Math.PI / 180;
+  const droop = 1 - st, N = 10;
+  const amp = mph > 0 ? 0.05 + 0.2 * droop : 0, speed = 2 + 9 * st;
+  // Sag toward the ground, but never more than 60 degrees, so the direction always reads right.
+  const MAX_SAG = Math.PI / 3;
+  const turn = (a, b, k) => { const d = ((b - a + 3 * Math.PI) % (2 * Math.PI)) - Math.PI; return a + (from == null ? d : Math.max(-MAX_SAG, Math.min(MAX_SAG, d))) * k; };
+  const pts = [[0, 0]], ang = [];
+  for (let i = 0; i < N; i++) {
+    const u = (i + 0.5) / N;
+    const a = turn(dirA, down, Math.pow(droop, 1.5 - u)) + Math.sin(t * speed - u * 5) * amp * u;
+    ang.push(a);
+    const p = pts[i];
+    pts.push([p[0] + Math.cos(a) * len / N, p[1] + Math.sin(a) * len / N]);
+  }
+  const L = [], R = [];
+  pts.forEach((p, i) => {
+    const a = i === 0 ? ang[0] : i === N ? ang[N - 1] : (ang[i - 1] + ang[i]) / 2;
+    const hw = look.w0 + (look.w1 - look.w0) * i / N, nx = -Math.sin(a) * hw, ny = Math.cos(a) * hw;
+    L.push([p[0] + nx, p[1] + ny]); R.push([p[0] - nx, p[1] - ny]);
+  });
+  const xs = [...L, ...R].map(p => p[0]), ys = [...L, ...R].map(p => p[1]);
+  const box = { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+  const f = q => q.map(p => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' L');
+  const bands = [];
+  for (let b = 0; b < 5; b++) bands.push('M' + f([...L.slice(b * 2, b * 2 + 3), ...R.slice(b * 2, b * 2 + 3).reverse()]) + 'Z');
+  return { bands, edge: 'M' + f([...L, ...R.reverse()]) + 'Z', box };
+}
+
+/* ===== The map ===== */
+let ML = null, map = null, sockT = 0;
+const marks = {};
+let sel = null;
+const coarse = matchMedia('(pointer: coarse)').matches;
+const bounds = () => {
+  const la = STATIONS.map(s => s.lat), lo = STATIONS.map(s => s.lon);
+  return [[Math.min(...lo), Math.min(...la)], [Math.max(...lo), Math.max(...la)]];
+};
+// Room around the stations for the map's buttons and the labels. On narrow screens the
+// island sits left of center, because most labels (and readings) stick out to the right.
+const pad = () => {
+  const W = $('map').clientWidth || 400;
+  // Wide maps: the stations sit in the middle, clear of the buttons, so little room is needed above and below.
+  return W >= 600 ? { top: 36, bottom: 36, left: 140, right: 110 }
+    : { top: 84, bottom: 76, left: 140, right: Math.max(110, W - 140 - 60) };
+};
+const SVGNS = 'http://www.w3.org/2000/svg';
+
+function makeMarkerEl(s, onTap = () => openEntry(s.id)) {
+  const el = document.createElement('div');
+  el.className = 'st';
+  el.dataset.pos = s.side === 'left' ? 'l' : 'r';
+  const hit = document.createElement('button');
+  hit.type = 'button'; hit.className = 'hit';
+  const lab = document.createElement('span'); lab.className = 'lab'; lab.setAttribute('aria-hidden', 'true');
+  hit.append(lab);
+  hit.addEventListener('click', e => { e.stopPropagation(); onTap(); });
+  const svg = document.createElementNS(SVGNS, 'svg');
+  svg.setAttribute('viewBox', '-100 -100 200 200'); svg.setAttribute('aria-hidden', 'true');
+  const g = document.createElementNS(SVGNS, 'g'); g.setAttribute('class', 'sock');
+  const parts = [];
+  for (let i = 0; i < 6; i++) { const p = document.createElementNS(SVGNS, 'path'); g.append(p); parts.push(p); }
+  parts[5].setAttribute('fill', 'none'); parts[5].setAttribute('stroke-width', '1.5'); parts[5].setAttribute('stroke-linejoin', 'round');
+  const pt = document.createElementNS(SVGNS, 'circle');
+  svg.append(g, pt);
+  el.append(hit, svg);
+  return { el, hit, lab, g, parts, pt, phase: Math.random() * 6 };
+}
+
+function drawSock(id) {
+  const m = marks[id]; if (!m) return;
+  const s = byId[id], e = entries[id];
+  paintSock(m, e ? { mph: e.mph, from: e.dir == null ? null : e.dir * 22.5 } : null, s.start === 'dot');
+}
+// r = { mph, from } or null. With no reading: a dot if dot is true, else a gray limp windsock.
+function paintSock(m, r, dot) {
+  if (!r && dot) {
+    m.g.style.display = 'none';
+    Object.entries({ r: 7, fill: '#12293d', stroke: '#ffffff', 'stroke-width': 3 }).forEach(([k, v]) => m.pt.setAttribute(k, v));
+    return;
+  }
+  const look = r ? SOCK_ON : SOCK_OFF;
+  const sh = r ? sockShape(r.mph, r.from, m.phase + sockT, look) : sockShape(0, null, 0, look);
+  m.g.style.display = '';
+  sh.bands.forEach((d, i) => { m.parts[i].setAttribute('d', d); m.parts[i].setAttribute('fill', i % 2 ? look.b : look.a); });
+  m.parts[5].setAttribute('d', sh.edge); m.parts[5].setAttribute('stroke', look.edge);
+  Object.entries({ r: 5, fill: '#ffffff', stroke: '#12293d', 'stroke-width': 3 }).forEach(([k, v]) => m.pt.setAttribute(k, v));
+}
+const drawAllSocks = () => { STATIONS.forEach(s => drawSock(s.id)); if (byronMark) paintSock(byronMark, byronReading(), false); };
+
+function speedDir(e) {
+  const r = Math.round(e.mph);
+  return r === 0 ? '0 mph, calm' : `${r} mph` + (e.dir != null ? ` from ${POINTS[e.dir]}` : '');
+}
+const stationLine = e => speedDir(e) + ' · ' + when(e.t);
+
+function drawStation(id) {
+  const s = byId[id], e = entries[id], m = marks[id];
+  const line = e ? stationLine(e) : 'No reading yet';
+  if (m) {
+    m.lab.textContent = '';
+    if (e || s.start === 'sock') {
+      const b = document.createElement('b'); b.textContent = s.name;
+      m.lab.append(b, document.createElement('br'), e ? speedDir(e) : line);
+      if (e) { const t = document.createElement('small'); t.textContent = when(e.t); m.lab.append(document.createElement('br'), t); }
+    } else m.lab.textContent = s.name;
+    m.el.classList.toggle('old', !!e && isOld(e.t));
+    m.el.classList.toggle('sel', sel === id);
+    m.hit.setAttribute('aria-label', `${s.name}: ${e ? line : 'no reading yet'}. Add its wind.`);
+    drawSock(id);
+    schedulePlace();
+  }
+  const fb = document.querySelector(`#stlist [data-id="${id}"]`);
+  if (fb) fb.textContent = e ? `${s.name}: ${line}` : s.name;
+}
+
+/* Label placement: each label tries six spots around its point and takes the one
+   that stays clear of other labels, windsocks, the map's buttons and the map edge. */
+const SPOTS_R = ['r', 'ru', 'rd', 'l', 'lu', 'ld'], SPOTS_L = ['l', 'lu', 'ld', 'r', 'ru', 'rd'];
+let placeQueued = false;
+function schedulePlace() {
+  if (placeQueued || !map) return;
+  placeQueued = true;
+  requestAnimationFrame(() => { placeQueued = false; placeLabels(); });
+}
+const overlap = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+function sockBox(id, p) {
+  const s = byId[id], e = entries[id];
+  if (!e && s.start === 'dot') return { x: p.x - 9, y: p.y - 9, w: 18, h: 18 };
+  const b = (e ? sockShape(e.mph, e.dir == null ? null : e.dir * 22.5, 0, SOCK_ON) : sockShape(0, null, 0, SOCK_OFF)).box;
+  return { x: p.x + b.x0 - 4, y: p.y + b.y0 - 4, w: b.x1 - b.x0 + 8, h: b.y1 - b.y0 + 8 };
+}
+function placeLabels() {
+  const mb = $('mapbox').getBoundingClientRect(), W = mb.width, H = mb.height;
+  const rel = el => { const r = el.getBoundingClientRect(); return { x: r.left - mb.left, y: r.top - mb.top, w: r.width, h: r.height }; };
+  const ui = ['.mtitle', '.seg', '.zoom', '.home', '.maplibregl-ctrl-attrib', '#mapmsg']
+    .map(q => $('mapbox').querySelector(q)).filter(el => el && el.offsetParent).map(rel);
+  const pts = {}, socks = [];
+  STATIONS.forEach(s => { if (marks[s.id]) { pts[s.id] = map.project([s.lon, s.lat]); socks.push(sockBox(s.id, pts[s.id])); } });
+  const placed = [];
+  STATIONS.forEach(s => {
+    const m = marks[s.id]; if (!m) return;
+    const p = pts[s.id], w = m.lab.offsetWidth, h = m.lab.offsetHeight;
+    let best = null;
+    (s.side === 'left' ? SPOTS_L : SPOTS_R).forEach((pos, i) => {
+      const r = { x: pos[0] === 'r' ? p.x + 14 : p.x - 14 - w, y: pos[1] === 'u' ? p.y - h - 14 : pos[1] === 'd' ? p.y + 14 : p.y - h / 2, w, h };
+      let score = i * 0.5;                                   // gently prefer the usual spot
+      placed.forEach(o => { score += overlap(r, o) * 4; });
+      ui.forEach(o => { score += overlap(r, o) * 3; });
+      socks.forEach(o => { score += overlap(r, o); });
+      score += (w * h - overlap(r, { x: 0, y: 0, w: W, h: H })) * 2;   // off the map edge
+      if (!best || score < best.score) best = { pos, score, r };
+    });
+    if (m.el.dataset.pos !== best.pos) m.el.dataset.pos = best.pos;
+    placed.push(best.r);
+  });
+}
+
+function buildFallbackList() {
+  const box = $('stlist'); box.textContent = '';
+  STATIONS.forEach(s => {
+    const b = document.createElement('button'); b.type = 'button'; b.dataset.id = s.id;
+    b.addEventListener('click', () => openEntry(s.id));
+    box.append(b); drawStation(s.id);
+  });
+}
+
+function mapFailed() {
+  buildFallbackList();
+  $('mapfail').hidden = false;
+}
+$('mapretry').addEventListener('click', () => { $('mapfail').hidden = true; startMap(); });
+
+function showMapMsg(text) { const m = $('mapmsg'); m.textContent = text || ''; m.hidden = !text; schedulePlace(); }
+
+async function startMap() {
+  if (map) return;
+  try {
+    ML = ML || await import(MAPLIBRE);
+    map = new ML.Map({
+      container: 'map', style: STREET,
+      bounds: bounds(), fitBoundsOptions: { padding: pad() },
+      minZoom: 8, maxZoom: 18, maxPitch: 0,
+      dragRotate: false, pitchWithRotate: false, touchPitch: false,
+      cooperativeGestures: coarse,        // touch: two fingers move the map, one finger scrolls the page
+      attributionControl: { compact: false },
+    });
+  } catch (err) { map = null; mapFailed(); return; }
+  islandView(false);
+  map.touchZoomRotate.disableRotation();
+  if (map.keyboard && map.keyboard.disableRotation) map.keyboard.disableRotation();
+  map.on('move', schedulePlace);
+  map.on('resize', schedulePlace);
+  if (document.fonts) document.fonts.ready.then(schedulePlace);
+  map.on('error', () => { if (!navigator.onLine) showMapMsg("No internet right now. The map may stay blank until you're back online."); });
+  STATIONS.forEach(s => {
+    const m = makeMarkerEl(s);
+    m.marker = new ML.Marker({ element: m.el, anchor: 'center' }).setLngLat([s.lon, s.lat]).addTo(map);
+    // The button inside carries the name; keep the wrapper out of the tab order.
+    ['tabindex', 'role', 'aria-label'].forEach(a => m.el.removeAttribute(a));
+    marks[s.id] = m;
+    drawStation(s.id);
+  });
+  addByronPin();
+}
+
+/* Byron Airport on the map: the same windsock as the stations, flying with Byron's
+   reading (gray and limp when there is none). Tapping it jumps to the Byron strip. */
+let byronMark = null;
+const byronReading = () => {
+  const d = byron.data;
+  return d && d.mph != null ? { mph: d.mph, from: Math.round(d.mph) > 0 ? d.dir : null } : null;
+};
+function addByronPin() {
+  const m = makeMarkerEl({ id: 'KC83' }, () => {
+    $('byron').scrollIntoView({ block: 'center', behavior: reduce.matches ? 'auto' : 'smooth' });
+    $('byron').focus({ preventScroll: true });
+  });
+  new ML.Marker({ element: m.el, anchor: 'center' }).setLngLat([BYRON_SPOT.lon, BYRON_SPOT.lat]).addTo(map);
+  ['tabindex', 'role', 'aria-label'].forEach(a => m.el.removeAttribute(a));
+  byronMark = m;
+  drawByronPin();
+}
+function drawByronPin() {
+  const m = byronMark; if (!m) return;
+  const d = byron.data, r = byronReading();
+  const line = r ? `${Math.round(r.mph)} mph` + (r.from != null ? ` from ${compass(r.from)}` : '')
+    : d ? 'No wind reading right now' : byron.error ? "Couldn't load the wind" : 'Getting the wind…';
+  const b = document.createElement('b'); b.textContent = BYRON_SPOT.name;
+  m.lab.textContent = ''; m.lab.append(b, document.createElement('br'), line);
+  if (r && d.t) { const t = document.createElement('small'); t.textContent = laWhen(d.t); m.lab.append(document.createElement('br'), t); }
+  m.el.classList.toggle('old', !!(r && d.t && isOld(d.t)));
+  m.hit.setAttribute('aria-label', `${BYRON_SPOT.name}: ${line}. Go to Byron's wind.`);
+  paintSock(m, r, false);
+}
+
+function setBase(sat) {
+  $('bMap').setAttribute('aria-pressed', String(!sat));
+  $('bSat').setAttribute('aria-pressed', String(sat));
+  if (map) map.setStyle(sat ? SATELLITE : STREET, { diff: false });
+}
+$('bMap').addEventListener('click', () => setBase(false));
+$('bSat').addEventListener('click', () => setBase(true));
+$('zin').addEventListener('click', () => map && map.zoomIn({ animate: !reduce.matches }));
+$('zout').addEventListener('click', () => map && map.zoomOut({ animate: !reduce.matches }));
+// The opening view: centered on the middle of the stations, OPEN_ZOOM_IN levels closer
+// than the zoom where all six fit. "Back to island" returns here.
+function islandView(animate) {
+  if (!map) return;
+  const b = bounds(), fitAll = map.cameraForBounds(b, { padding: pad() });
+  const v = { center: [(b[0][0] + b[1][0]) / 2, (b[0][1] + b[1][1]) / 2], zoom: Math.min(18, (fitAll ? fitAll.zoom : 13) + OPEN_ZOOM_IN) };
+  if (animate) map.easeTo(v); else map.jumpTo(v);
+}
+$('home').addEventListener('click', () => islandView(!reduce.matches));
+
+/* ===== Entry row for one station ===== */
+POINTS.forEach((p, i) => { const o = document.createElement('option'); o.value = i; o.textContent = p; $('edir').append(o); });
+
+function openEntry(id) {
+  const s = byId[id]; if (!s) return;
+  const prev = sel; sel = id;
+  if (prev && prev !== id) drawStation(prev);
+  drawStation(id);
+  $('entry').hidden = false;
+  $('ename').textContent = s.name;
+  $('elink').href = STATION_PAGE + encodeURIComponent(s.id);
+  const e = entries[id];
+  $('emph').value = e ? +e.mph.toFixed(1) : '';
+  $('edir').value = e && e.dir != null ? String(e.dir) : '';
+  clearErr($('eerr'), ['emph', 'edir']);
+  $('emsg').textContent = '';
+  $('entry').scrollIntoView({ block: 'nearest', behavior: reduce.matches ? 'auto' : 'smooth' });
+  $('ename').focus({ preventScroll: true });
+}
+
+$('entry').addEventListener('submit', ev => {
+  ev.preventDefault();
+  if (!sel) return;
+  const box = $('eerr');
+  clearErr(box, ['emph', 'edir']);
+  $('emsg').textContent = '';
+  const r = readField(FIELDS.emph);
+  if (r.err) return showErr(box, r.el, r.err);
+  const d = $('edir').value === '' ? null : +$('edir').value;
+  if (Math.round(r.v) > 0 && d == null) return showErr(box, $('edir'), 'Pick the direction the wind is coming from.');
+  entries[sel] = { mph: r.v, dir: Math.round(r.v) > 0 ? d : null, t: Date.now() };
+  saveEntries();
+  drawStation(sel);
+  renderBars();
+  $('emsg').textContent = `${byId[sel].name}: ${stationLine(entries[sel])}`;
+});
+
+$('eclear').addEventListener('click', () => {
+  if (!sel) return;
+  delete entries[sel];
+  saveEntries();
+  $('emph').value = ''; $('edir').value = '';
+  clearErr($('eerr'), ['emph', 'edir']);
+  drawStation(sel);
+  renderBars();
+  $('emsg').textContent = `${byId[sel].name} cleared.`;
+});
+
+/* ===== Byron Airport (KC83) ===== */
+const UNITS = { 'wmoUnit:km_h-1': 0.621371, 'wmoUnit:m_s-1': 2.236936, 'wmoUnit:kn': 1.150779, 'wmoUnit:kt': 1.150779, 'wmoUnit:mi_h-1': 1 };
+function toMph(q) {
+  if (!q || typeof q.value !== 'number' || !Number.isFinite(q.value)) return null;
+  const k = UNITS[q.unitCode];
+  return k ? q.value * k : null;      // an unknown unit is treated as no reading, never guessed
+}
+const byron = { data: null, error: '', loading: false, last: 0, timer: 0 };
+const LA = 'America/Los_Angeles';
+const laDay = t => new Date(t).toLocaleDateString('en-US', { timeZone: LA, month: 'short', day: 'numeric' });
+function laWhen(t) {
+  const time = new Date(t).toLocaleTimeString('en-US', { timeZone: LA, hour: 'numeric', minute: '2-digit' });
+  return laDay(t) === laDay(Date.now()) ? time : laDay(t) + ', ' + time;
+}
+function age(t) {
+  const m = Math.max(0, Math.round((Date.now() - t) / 60000));
+  if (m < 120) return m + ' minutes';
+  const h = Math.floor(m / 60);
+  return h < 48 ? h + ' hours' : Math.floor(h / 24) + ' days';
+}
+
+async function loadByron() {
+  if (byron.loading) return;
+  byron.loading = true;
+  clearTimeout(byron.timer);
+  const ac = new AbortController(), stop = setTimeout(() => ac.abort(), 15000);
+  try {
+    const res = await fetch(BYRON_URL, { headers: { Accept: 'application/geo+json' }, signal: ac.signal });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const obs = ((await res.json()).features || []).map(f => f.properties || {})
+      .filter(o => Number.isFinite(Date.parse(o.timestamp)))
+      .sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp));
+    // Newest reading that has a speed; if none do, the newest one (shown as "No wind reading").
+    const p = obs.find(o => toMph(o.windSpeed) != null) || obs[0] || {};
+    const t = Date.parse(p.timestamp);
+    const dir = p.windDirection && typeof p.windDirection.value === 'number' && Number.isFinite(p.windDirection.value) ? p.windDirection.value : null;
+    byron.data = { mph: toMph(p.windSpeed), dir, t: Number.isFinite(t) ? t : null };
+    byron.error = '';
+  } catch (e) {
+    byron.error = navigator.onLine ? 'failed' : 'offline';
+  } finally {
+    clearTimeout(stop);
+    byron.loading = false;
+    byron.last = Date.now();
+    showByron();
+    renderBars();
+    scheduleByron();
+  }
+}
+function scheduleByron() {
+  clearTimeout(byron.timer);
+  if (document.visibilityState === 'visible') byron.timer = setTimeout(loadByron, Math.max(0, BYRON_EVERY - (Date.now() - byron.last)));
+}
+document.addEventListener('visibilitychange', scheduleByron);
+$('bretry').addEventListener('click', () => { $('btitle').textContent = 'Byron Airport: getting the wind…'; loadByron(); });
+
+function showByron() {
+  const d = byron.data;
+  let title, sub;
+  const reading = d && d.mph != null;
+  if (!d) {
+    if (byron.error) { title = "Byron Airport: couldn't load the wind"; sub = byron.error === 'offline' ? "No internet right now. Try again when you're back online." : 'Check the internet, then try again.'; }
+    else { title = 'Byron Airport: getting the wind…'; sub = 'Loads by itself, 13 miles south.'; }
+  } else {
+    const r = reading ? Math.round(d.mph) : null;
+    title = !reading ? 'Byron Airport: No wind reading right now'
+      : `Byron Airport: ${r} mph` + (r > 0 && d.dir != null ? ` from ${compass(d.dir)}` : '');
+    if (!d.t) sub = 'Loads by itself, 13 miles south.';
+    else if (!reading) sub = `Last report ${laWhen(d.t)}, 13 miles south.`;
+    else if (isOld(d.t)) sub = `Measured ${age(d.t)} ago, at ${laWhen(d.t)}. 13 miles south.`;
+    else sub = `Loads by itself. Measured ${laWhen(d.t)}, 13 miles south.`;
+    if (byron.error) sub += byron.error === 'offline' ? ' No internet right now.' : " Couldn't get a newer reading.";
+  }
+  if ($('btitle').textContent !== title) $('btitle').textContent = title;
+  if ($('bsub').textContent !== sub) $('bsub').textContent = sub;
+  $('bretry').hidden = !byron.error;
+  $('byron').classList.toggle('old', !!(reading && d.t && isOld(d.t)));
+  const c = $('bfish');
+  c.hidden = !reading;
+  c.setAttribute('aria-label', reading ? `Small koi flying in Byron's ${Math.round(d.mph)} mph wind` : 'No Byron koi without a reading');
+  if (!moving()) { bw = bTarget(); paintByron(); }
+  drawByronPin();
+}
+
+// Small koi: the same fish() as the house, scaled down, with a little pole.
+let bw = 0, bph = 1, bctx = null;
+const bTarget = () => (byron.data && byron.data.mph != null ? byron.data.mph : 0);
+function fitByron() { bctx = fit($('bfish')); }
+function paintByron() {
+  if (!bctx || !(byron.data && byron.data.mph != null)) return;
+  const [g, W, H] = bctx, d = Math.min(2, devicePixelRatio || 1), s = 0.38, ox = 12, oy = 12;
+  g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, W, H);
+  g.setTransform(d * s, 0, 0, d * s, d * (ox - 388 * s), d * (oy - 84 * s));   // (388,84) → (ox,oy)
+  g.strokeStyle = '#dfe9ef'; g.lineWidth = 5; g.beginPath(); g.moveTo(388, 72); g.lineTo(388, 84 + (H - oy) / s); g.stroke();
+  g.fillStyle = '#ffd23f'; g.beginPath(); g.arc(388, 68, 6, 0, 7); g.fill();
+  fish(g, 402, 84, 160, 27, bw, bph);
+}
+
+/* ===== Compare the wind ===== */
+function renderBars() {
+  const rows = [];
+  // from: degrees the wind comes from, or null (his own wind has no direction)
+  if (my) rows.push({ name: 'My wind', mph: my.mph, from: null, cls: 'mine', about: my.how === 'spins' });
+  if (byron.data && byron.data.mph != null) rows.push({ name: 'Byron', mph: byron.data.mph, from: byron.data.dir, cls: byron.data.t && isOld(byron.data.t) ? 'old' : '' });
+  STATIONS.forEach(s => { const e = entries[s.id]; if (e) rows.push({ name: s.name, mph: e.mph, from: e.dir == null ? null : e.dir * 22.5, cls: isOld(e.t) ? 'old' : '' }); });
+  const top = Math.max(20, ...rows.map(r => r.mph));
+  const ul = $('bars'); ul.textContent = '';
+  rows.forEach(r => {
+    const li = document.createElement('li'); li.className = r.cls;
+    const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = r.name;
+    const tr = document.createElement('span'); tr.className = 'track'; tr.setAttribute('aria-hidden', 'true');
+    const fl = document.createElement('span'); fl.className = 'fill'; fl.style.width = (r.mph / top * 100).toFixed(1) + '%';
+    tr.append(fl);
+    const v = document.createElement('span'); v.className = 'v';
+    const mph = Math.round(r.mph), dir = mph > 0 && r.from != null;
+    if (dir) {
+      // Arrow shows where the wind blows to, the same way the map windsocks point.
+      const a = document.createElementNS(SVGNS, 'svg');
+      a.setAttribute('class', 'arr'); a.setAttribute('viewBox', '-8 -8 16 16'); a.setAttribute('aria-hidden', 'true');
+      a.innerHTML = '<path d="M-6 0H5M1-4.5L5.5 0 1 4.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>';
+      a.style.transform = `rotate(${(r.from + 90) % 360}deg)`;
+      v.append(a);
+    }
+    v.append((r.about ? 'about ' : '') + mph + ' mph' + (dir ? ' from ' + compass(r.from) : ''));
+    li.append(nm, tr, v); ul.append(li);
+  });
+  $('cmpnote').textContent = rows.length ? 'Fill in a station to add it here.' : 'Fly the fish or fill in a station to compare.';
+}
+
+/* ===== Online / offline ===== */
+addEventListener('offline', () => {
+  showMapMsg("No internet right now. The map may stay blank until you're back online.");
+  byron.error = 'offline'; showByron();
+});
+addEventListener('online', () => {
+  showMapMsg('');
+  if (!map) { $('mapfail').hidden = true; startMap(); }
+  loadByron();
+});
+
+/* ===== Animation: one loop for the house fish, Byron koi and map windsocks ===== */
+function tick(t) {
+  const dt = Math.min(0.05, (t - last) / 1000 || 0); last = t;
+  if (moving()) {
+    w += (target - w) * Math.min(1, dt * 3); ph += dt * (0.5 + Math.min(w, 110) * 0.1); paint();
+    if (byron.data && byron.data.mph != null) { const bt = bTarget(); bw += (bt - bw) * Math.min(1, dt * 3); bph += dt * (0.5 + Math.min(bw, 110) * 0.1); paintByron(); }
+    sockT += dt;
+    STATIONS.forEach(s => { const e = entries[s.id]; if (e && e.mph > 0) drawSock(s.id); });
+    const br = byronMark && byronReading();
+    if (br && br.mph > 0) paintSock(byronMark, br, false);
+  }
+  requestAnimationFrame(tick);
+}
+
+// Refresh "old" fading, dates and Byron's age once a minute.
+setInterval(() => { STATIONS.forEach(s => drawStation(s.id)); renderBars(); showByron(); if (play == null) render(); }, 60000);
+
+/* ===== Start ===== */
+live = fit($('live'));
+fitByron();
+new ResizeObserver(() => { live = fit($('live')); paint(); }).observe($('live'));
+restoreForm();
+showName();
+motionPref();
+render();
+renderBars();
+showByron();
+startMap();
+loadByron();
+requestAnimationFrame(tick);

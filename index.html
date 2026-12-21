@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Backyard wind fish</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="description" content="A cartoon koi windsock that flies to match the wind you measure.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#10263a" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Wind fish">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600&family=Nunito:wght@400;700&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@6.21.0/dist/maplibre-gl.css">
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<main class="page">
+
+<section class="pane fishpane" aria-label="My wind fish">
+  <div class="scene">
+    <canvas id="live" role="img" aria-label="Koi windsock on a pole by a house"></canvas>
+    <div class="read" id="read">
+      <h1>Backyard wind fish</h1>
+      <div class="n"><span class="ab" id="about" hidden>about </span><span id="mph">7</span> <small>mph</small></div>
+      <p id="name">Light breeze. Leaves rustle.</p>
+      <p class="tag" id="tag">Demo wind</p>
+    </div>
+    <p id="note" hidden>A real one would be torn to pieces!</p>
+    <button id="stop" type="button">Pause</button>
+  </div>
+
+  <div class="ctl">
+    <div class="ctl-top">
+      <label for="try">Slide to try any wind, up to a hurricane</label>
+      <button id="back" type="button" hidden>Back to my wind</button>
+    </div>
+    <input type="range" id="try" min="0" max="160" step="1" value="7">
+  </div>
+
+  <form class="my" id="myform" novalidate>
+    <h2>My wind</h2>
+    <fieldset class="how">
+      <legend class="sr">How did you measure the wind?</legend>
+      <label><input type="radio" name="how" value="spins" checked>I counted spins</label>
+      <label><input type="radio" name="how" value="mph">I know the mph</label>
+    </fieldset>
+    <div class="row">
+      <label class="f" id="f-spins">Spins in one minute
+        <input type="text" id="spins" inputmode="numeric" autocomplete="off" placeholder="like 118" aria-describedby="myerr"></label>
+      <label class="f" id="f-inches">Middle to cup, inches
+        <input type="text" id="inches" inputmode="decimal" autocomplete="off" value="4" aria-describedby="myerr"></label>
+      <label class="f" id="f-mph" hidden>Wind speed, mph
+        <input type="text" id="mymph" inputmode="decimal" autocomplete="off" placeholder="like 12" aria-describedby="myerr"></label>
+      <button class="go fly" type="submit">Fly the fish</button>
+    </div>
+    <p class="err" id="myerr" aria-live="assertive"></p>
+    <p class="res" id="myres" aria-live="polite"></p>
+    <p class="safe">Measure on ordinary breezy days with a grown-up's OK. In a storm, stay inside.</p>
+    <p class="small">Koinobori are carp windsocks. Families in Japan fly them for Children's Day, May 5.</p>
+    <p class="small">This is a cartoon guide to wind. Real waves depend on more than wind.</p>
+  </form>
+
+  <details class="whose" id="whose">
+    <summary>Whose wind fish?</summary>
+    <form class="nameform" id="nameform" novalidate>
+      <label for="kid">Name for the title</label>
+      <div class="nrow">
+        <input type="text" id="kid" maxlength="16" autocomplete="off" autocapitalize="words" spellcheck="false" aria-describedby="namenote">
+        <button class="go" type="submit">Save</button>
+        <button class="plain" type="button" id="noname">Remove</button>
+      </div>
+      <p class="small" id="namenote">The name stays only on this device. It is never sent anywhere.</p>
+    </form>
+  </details>
+</section>
+
+<section class="pane mappane" aria-label="Weather stations on Eggy's Island">
+  <div class="mapbox" id="mapbox">
+    <div id="map" class="map"></div>
+    <div class="mtop">
+      <div class="mtitle"><div class="mname"><svg class="cat" viewBox="0 0 32 32" aria-hidden="true"><path d="M22.5 27c6 0 7.5-6.5 3.5-10" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round"/><ellipse cx="16" cy="22.5" rx="8" ry="7" fill="#111"/><path d="M10.6 9.5 10.8 2.6 15 7.2zM21.4 9.5 21.2 2.6 17 7.2z" fill="#111"/><circle cx="16" cy="12.2" r="6.6" fill="#111"/><ellipse cx="13.4" cy="12" rx="1.5" ry="1.9" fill="#ffd23f"/><ellipse cx="18.6" cy="12" rx="1.5" ry="1.9" fill="#ffd23f"/><ellipse cx="13.4" cy="12" rx=".5" ry="1.4" fill="#111"/><ellipse cx="18.6" cy="12" rx=".5" ry="1.4" fill="#111"/><path d="M15.2 14.6h1.6l-.8.9z" fill="#f08da0"/></svg><h2>Eggy's Island</h2></div><p>Tap a station to add its wind</p></div>
+      <div class="seg" role="group" aria-label="Map style">
+        <button type="button" id="bMap" aria-pressed="true">Map</button>
+        <button type="button" id="bSat" aria-pressed="false">Satellite</button>
+      </div>
+    </div>
+    <div class="zoom">
+      <button type="button" id="zin" aria-label="Zoom in">+</button>
+      <button type="button" id="zout" aria-label="Zoom out">−</button>
+    </div>
+    <button type="button" class="home" id="home">Back to island</button>
+    <p class="mapmsg" id="mapmsg" role="status" hidden></p>
+    <div class="mapfail" id="mapfail" hidden>
+      <p><b>The map couldn't load.</b> Check the internet, then try again. You can still add a station's wind:</p>
+      <div class="stlist" id="stlist"></div>
+      <button type="button" id="mapretry">Try again</button>
+    </div>
+  </div>
+
+  <form class="entry" id="entry" novalidate hidden>
+    <h3 class="ename" id="ename" tabindex="-1">Station</h3>
+    <p class="steps"><span><b>1.</b> Look up its wind.</span> <span><b>2.</b> Type the mph and where the wind comes from.</span> <span><b>3.</b> Press Fly.</span></p>
+    <a class="lookup" id="elink" href="#" target="_blank" rel="noopener noreferrer">Look up its wind <span aria-hidden="true">↗</span><span class="sr"> (opens Weather Underground in a new tab)</span></a>
+    <label class="ef">mph<input type="text" id="emph" inputmode="decimal" autocomplete="off" aria-describedby="eerr"></label>
+    <label class="ef ef-dir">From<select id="edir" aria-describedby="eerr"><option value="">Pick</option></select></label>
+    <button class="go efly" type="submit">Fly</button>
+    <button class="plain" type="button" id="eclear">Clear</button>
+    <p class="err" id="eerr" aria-live="assertive"></p>
+    <p class="res" id="emsg" aria-live="polite"></p>
+  </form>
+
+  <div class="byron" id="byron" tabindex="-1">
+    <canvas id="bfish" role="img" aria-label="Byron koi"></canvas>
+    <div class="btext" aria-live="polite">
+      <p class="bt" id="btitle">Byron Airport: getting the wind…</p>
+      <p class="bs" id="bsub">Loads by itself, 13 miles south.</p>
+    </div>
+    <button type="button" class="bretry" id="bretry" hidden>Try again</button>
+  </div>
+
+  <section class="compare" aria-labelledby="cmp-h">
+    <h2 id="cmp-h">Compare the wind</h2>
+    <ul class="bars" id="bars"></ul>
+    <p class="small" id="cmpnote">Fill in a station to add it here.</p>
+  </section>
+</section>
+
+</main>
+</body>
+</html>
