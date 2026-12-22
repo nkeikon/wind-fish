@@ -35,7 +35,7 @@ const EXAMPLE_MPH = 7;
 const OPEN_ZOOM_IN = 2;     // open this many zoom levels closer than "all six stations fit"
 const OLD_MS = 2 * 60 * 60 * 1000;
 
-/* ===== From the approved animation (Appendix A), unchanged ===== */
+/* ===== From the approved animation (Appendix A), plus storm effects that match the messages: roof, shutters, tree, debris ===== */
 const names=[[1,'Calm'],[4,'Light air'],[8,'Light breeze'],[13,'Gentle breeze'],[19,'Moderate breeze'],[25,'Fresh breeze'],[32,'Strong breeze'],[39,'Near gale'],[47,'Gale'],[55,'Strong gale'],[64,'Storm'],[74,'Violent storm'],[96,'Category 1 hurricane'],[111,'Category 2 hurricane'],[130,'Category 3 hurricane'],[157,'Category 4 hurricane'],[1e9,'Category 5 hurricane']];
 const hex=h=>[1,3,5].map(i=>parseInt(h.substr(i,2),16)),cl=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
 const ramp=(st,w)=>{let i=0;while(i<st.length-2&&w>st[i+1][0])i++;const[a,c]=st[i],[b,d]=st[i+1],t=cl((w-a)/(b-a)),x=hex(c),y=hex(d);return'rgb('+x.map((v,k)=>Math.round(v+(y[k]-v)*t))+')'};
@@ -61,20 +61,60 @@ function scene(g,W,H,w,ph){
  F(ramp([[18,'#3d8545'],[160,'#1f4a31']],w),'M140 396 C180 366 232 354 300 354 H600 V408 C470 414 250 412 140 396Z');F(ramp([[18,'#56a555'],[74,'#4a8a50'],[160,'#2f603c']],w),'M146 391 C184 364 234 354 300 354 H600 V398 C470 404 252 403 146 391Z');
  row(416,.042,Math.min(A,9),sea,3);
  // house
- F('rgba(0,0,0,.14)','M352 370 H532 L570 384 H384Z');F('#fff3dc','M352 266h180v104h-180z');F('#e6cfa9','M492 266h40v104h-40z');F('#a93a2b','M337 271 L388 206 H496 L547 271Z');F('#c94f3c','M337 271 L388 206 H451 L464 271Z');F('#1d5d80','M428 310h34v60h-34z');O('#ffd23f',455,341,3);
- const win='M372 294h34v32h-34zM482 294h34v32h-34z';F(w>60?'#ffdc73':'#8ccbea',win);S('#fff',3,win+'M389 294v32M499 294v32');
+ F('rgba(0,0,0,.14)','M352 370 H532 L570 384 H384Z');F('#fff3dc','M352 266h180v104h-180z');F('#e6cfa9','M492 266h40v104h-40z');roof(F,S,w);F('#1d5d80','M428 310h34v60h-34z');O('#ffd23f',455,341,3);
+ const win='M372 294h34v32h-34zM482 294h34v32h-34z';F(w>60?'#ffdc73':'#8ccbea',win);S('#fff',3,win+'M389 294v32M499 294v32');shutters(F,S,w);
  // palm
  const b=cl(w/160),j=Math.sin(ph*2.1)*(1+b*5)*cl(w/8),tx=266+b*62+j,ty=258+b*50;
  S('#9a6a3c',11,`M258 376 Q${254+b*4} ${318-b*4} ${tx} ${ty}`);
  for(let i=1;i<6;i++){const t=i/6,x=(1-t)**2*258+2*t*(1-t)*(254+b*4)+t*t*tx,y=(1-t)**2*376+2*t*(1-t)*(318-b*4)+t*t*ty;S('#75482c',2.5,`M${x-5} ${y} l10 1`)}
  const c=cl(w/90)*.9;[[158,0],[22,0],[118,0],[62,0],[-158,1],[-24,1],[-68,1]].forEach(([d,h],i)=>{const q=(d+(((i-3)*15+4)-d)*c+Math.sin(ph*3.2+i*1.3)*(1+cl(w/40)*7)*cl(w/4))*Math.PI/180,l=56,ex=Math.cos(q)*l,ey=Math.sin(q)*l+15*(1-c),mx=Math.cos(q)*l*.5,my=Math.sin(q)*l*.5-13*(1-c),nx=-Math.sin(q)*8,ny=Math.cos(q)*8;
   F(h?'#46a35a':'#2f8545',`M${tx} ${ty} Q${mx+nx+tx} ${my+ny+ty} ${tx+ex} ${ty+ey} Q${mx-nx+tx} ${my-ny+ty} ${tx} ${ty}Z`)});O('#75482c',tx-3,ty+5,5);O('#75482c',tx+5,ty+6,5);
+ tree(g,S,O,w,ph);
  S(w>70?'#a9b8c3':'#536977',5,'M388 212 V42');O('#ffd23f',388,38,6);
+ debris(g,x0,w,ph);
  const dim=cl((w-60)/100)*.3;if(dim){g.fillStyle=`rgba(18,28,44,${dim})`;g.fillRect(x0,y0,W/s,H/s)}
  fish(g,402,84,160,27,w,ph);
  if(w>14&&w<74){const k=Math.min(14,w/5|0);for(let i=0;i<k;i++){const l=22+w*.6,x=((i*173+ph*(70+i%4*18))%(600-x0+l))+x0-l;S('rgba(255,255,255,.55)',2,`M${x} ${30+i*61%270} h${l}`)}}
  if(w>=74){const k=30+(w-74)*.8|0;let d='';for(let i=0;i<k;i++){const x=((i*97+ph*60)%(680-x0))+x0-40,y=(i*61+ph*26)%440-10;d+=`M${x} ${y}l${20+w*.09} ${11-w*.03}`}S('rgba(215,230,240,.5)',1.6,d)}
  g.restore();
+}
+// Roof damage follows the messages: bare patches at 74, a hole at 111, much of the right side gone at 130. The left stays: it holds the pole.
+function roof(F,S,w){
+ const gone=w>=130;
+ if(gone){S('#c79a63',5,'M430 209 H496 L545 270 M462 209 L484 270 M480 209 L515 270');S('#a87c49',4,'M440 240 H520')}
+ F('#a93a2b',gone?'M337 271 L388 206 H452 L446 220 L459 229 L452 244 L468 252 L463 271Z':'M337 271 L388 206 H496 L547 271Z');
+ F('#c94f3c',gone?'M337 271 L388 206 H444 L439 221 L451 230 L444 245 L459 253 L455 271Z':'M337 271 L388 206 H451 L464 271Z');
+ if(w>=74)F('#dcb982','M405 222h18v7h-8v7h-14v-7h4zM374 248h14v7h10v7h-24z'+(gone?'':'M470 216h16v7h8v7h-18v-7h-6zM508 250h12v7h8v7h-24v-7h4z'));
+ if(w>=96)F('#dcb982','M424 246h12v7h7v7h-19z'+(gone?'':'M476 250h13v7h6v7h-19z'));
+ if(w>=111&&!gone){F('#35241f','M467 221 L486 215 L499 224 L510 240 L500 251 L483 247 L472 250 L475 235Z');S('#c79a63',3.5,'M481 219 L489 246 M494 223 L503 245')}
+}
+// Wooden shutters: open beside the windows, swinging closed between 70 and 74 mph
+function shutters(F,S,w){
+ const k=cl((w-70)/4),wd=-14+33*k;
+ for(const x of[370,480]){
+  for(const [h,d] of[[x,1],[x+38,-1]]){const e=h+wd*d,l=Math.min(h,e),m=Math.abs(wd);if(m<1)continue;
+   F('#b06f38',`M${l} 291h${m}v38h${-m}z`);let q='';for(let y=297;y<327;y+=6)q+=`M${l+m*.2} ${y}h${m*.6}`;S('#7d4a22',2,q);S('#7d4a22',1.5,`M${l} 291h${m}v38h${-m}z`)}
+  if(k===1){S('#5d3718',2.5,`M${x+19} 291v38`);S('#e3b574',4,`M${x+5} 310h28`)}
+ }
+}
+// A small tree that sways, then falls over at storm strength
+function tree(g,S,O,w,ph){
+ const fall=cl((w-53)/4),a=fall*1.5+(1-fall)*(cl(w/60)*.35+Math.sin(ph*2.6)*.09*cl((w-4)/20));
+ g.save();g.translate(318,377);
+ if(fall>.5)S('#75482c',3,'M-2 0 l-9 -9 M-2 0 l-12 -1 M-2 0 l-8 6');
+ g.rotate(a);S('#8a5a34',6,'M0 0 V-34');S('#8a5a34',3,'M0 -20 L9 -32');
+ O('#3c8f4b',-9,-42,13);O('#3c8f4b',10,-42,13);O('#4ba65b',0,-54,15);O('#4ba65b',0,-40,11);g.restore();
+}
+// Leaves and twigs blow past from 39 mph, roof shingles from 47
+function debris(g,x0,w,ph){
+ if(w<39)return;
+ const W=660-x0,put=(x,y,r,c,d)=>{g.save();g.translate(x,y);g.rotate(r);g.fillStyle=c;g.fill(new Path2D(d));g.restore()};
+ const n=Math.min(14,5+(w-39)*.12|0);
+ for(let i=0;i<n;i++){const x=(i*.618%1*W+ph*(46+i%4*9))%W+x0-30,y=150+i*83%215+Math.sin(ph*2+i*2)*9;
+  put(x,y,ph*2.2+i,i%3?(i%2?'#3c8f4b':'#6aa84f'):'#75482c',i%3?'M-7 0Q0 -6 7 0Q0 6 -7 0Z':'M-9 -1.3H9V1.3H3L6 7L3.5 7.5L0 1.3H-9Z')}
+ if(w<47)return;
+ const m=Math.min(7,3+(w-47)*.05|0);
+ for(let i=0;i<m;i++){const t=(ph*.16+i*.381)%1;put(455+t*190,212-Math.sin(t*2.6)*(22+i*7)+t*26+i*5,ph*2.6+i*1.7,i%2?'#c94f3c':'#a93a2b','M-6 -4H6V4H-6Z')}
 }
 function fish(g,x0,y0,L,H,w,ph){
  const N=44,X=[x0],Y=[y0],An=[],droop=1.4*Math.exp(-((w/7)**1.1)),amp=w<1?.02:(.1+.36*cl(w/18))*(1-.5*cl(w/150)),wv=5.2+3*cl(w/120),toss=Math.sin(ph*1.3)*.07*cl(w/40);
