@@ -210,7 +210,7 @@ function render() {
   $('name').textContent = words;
   $('tag').textContent = play != null ? 'Simulated wind' : my ? 'My wind, ' + when(my.t) : 'Demo wind';
   $('back').hidden = play == null;
-  $('note').hidden = r < 74;
+  $('note').hidden = r < 157;
   const tip = safety(r);
   if ($('advice').textContent !== tip) $('advice').textContent = tip;
   $('read').classList.toggle('d', r >= 55);
