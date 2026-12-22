@@ -35,7 +35,7 @@ const EXAMPLE_MPH = 7;
 const OPEN_ZOOM_IN = 2;     // open this many zoom levels closer than "all six stations fit"
 const OLD_MS = 2 * 60 * 60 * 1000;
 
-/* ===== From the approved animation (Appendix A), plus storm effects that match the messages: roof, shutters, tree, debris, and a puppy at the windows ===== */
+/* ===== From the approved animation (Appendix A), plus storm effects that match the messages: roof, shutters, tree, debris, a puppy at the windows, and Eggy the cat ===== */
 const names=[[1,'Calm'],[4,'Light air'],[8,'Light breeze'],[13,'Gentle breeze'],[19,'Moderate breeze'],[25,'Fresh breeze'],[32,'Strong breeze'],[39,'Near gale'],[47,'Gale'],[55,'Strong gale'],[64,'Storm'],[74,'Violent storm'],[96,'Category 1 hurricane'],[111,'Category 2 hurricane'],[130,'Category 3 hurricane'],[157,'Category 4 hurricane'],[1e9,'Category 5 hurricane']];
 const hex=h=>[1,3,5].map(i=>parseInt(h.substr(i,2),16)),cl=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
 const ramp=(st,w)=>{let i=0;while(i<st.length-2&&w>st[i+1][0])i++;const[a,c]=st[i],[b,d]=st[i+1],t=cl((w-a)/(b-a)),x=hex(c),y=hex(d);return'rgb('+x.map((v,k)=>Math.round(v+(y[k]-v)*t))+')'};
@@ -71,6 +71,7 @@ function scene(g,W,H,w,ph){
   F(h?'#46a35a':'#2f8545',`M${tx} ${ty} Q${mx+nx+tx} ${my+ny+ty} ${tx+ex} ${ty+ey} Q${mx-nx+tx} ${my-ny+ty} ${tx} ${ty}Z`)});O('#75482c',tx-3,ty+5,5);O('#75482c',tx+5,ty+6,5);
  tree(g,S,O,w,ph);
  S(w>70?'#a9b8c3':'#536977',5,'M388 212 V42');O('#ffd23f',388,38,6);
+ eggy(g,w,ph);
  debris(g,x0,w,ph);
  const dim=cl((w-60)/100)*.3;if(dim){g.fillStyle=`rgba(18,28,44,${dim})`;g.fillRect(x0,y0,W/s,H/s)}
  dogNote(g,F,O,w);
@@ -146,6 +147,47 @@ function tree(g,S,O,w,ph){
  g.rotate(a);S('#8a5a34',6,'M0 0 V-34');S('#8a5a34',3,'M0 -20 L9 -32');
  O('#3c8f4b',-9,-42,13);O('#3c8f4b',10,-42,13);O('#4ba65b',0,-54,15);O('#4ba65b',0,-40,11);g.restore();
 }
+// Eggy the black cat: asleep by the palm with no wind, strolls in light wind, runs off to the right from 13 mph and comes back when it calms
+const egg={x:null,ph:0,face:1,wait:0,i:0},BED=247,STROLL=[455,330,400,BED];
+function eggy(g,w,ph){
+ const d=ph-egg.ph,sec=Math.min(.1,Math.abs(d)/(.5+Math.min(w,110)*.1)),OFF=640; // seconds since the last frame
+ egg.ph=ph;
+ let to=w>=13?OFF:w<1?BED:STROLL[egg.i];
+ if(egg.x==null||d===0&&(w>=13||w<1||egg.x>560))egg.x=w>=13?OFF:BED;
+ if(w>=13)egg.wait=0;
+ const asleep=w<1&&egg.x===BED;
+ if(asleep){egg.wait=1.2;egg.i=0}
+ let go=0;
+ if(d!==0&&!asleep){
+  if(egg.wait>0)egg.wait-=sec;
+  else if(egg.x!==to){go=Math.sign(to-egg.x);egg.face=go;const v=(w>=13?170:egg.x>520||w<1?60:24)*sec;egg.x=Math.abs(to-egg.x)<=v?to:egg.x+go*v}
+  else if(w<13){egg.wait=2.5;egg.i=(egg.i+1)%STROLL.length}
+ }
+ if(egg.x>=OFF)return;
+ const C='#111',E=(c,x,y,a,b,r=0)=>{g.fillStyle=c;g.beginPath();g.ellipse(x,y,a,b,r,0,7);g.fill()},L=(c,l,p)=>{g.strokeStyle=c;g.lineWidth=l;g.lineCap=g.lineJoin='round';g.stroke(new Path2D(p))},P=p=>{g.fillStyle=C;g.fill(new Path2D(p))};
+ g.save();g.translate(egg.x,391);
+ if(asleep){
+  const b=1+Math.sin(ph*2.6)*.035;
+  g.save();g.scale(1,b);E(C,1.5,-7.6,12,8.2);g.restore();
+  E(C,-8,-5.4,5.8,5.2);P('M-13 -7.5L-13.2 -13.4L-8.8 -10zM-7.6 -10.2L-4 -13.6L-3 -8z');
+  L('#4d4a52',1.1,'M-11.2 -5.2q1.2 1.2 2.4 0M-7 -5.2q1.2 1.2 2.4 0');
+  L(C,3.4,'M12.6 -5.5Q12.5 0 1 -.6');L('#4d4a52',1.1,'M11 -7.5Q9.5 -2.6 .5 -2.7');
+ }else if(go){
+  const run=w>=13,t=egg.x/(run?7:4.2),k=run?5.5:3.4;
+  g.scale(egg.face,1);g.translate(0,run?-Math.abs(Math.sin(t))*2.2:0);
+  [[-8,0],[-5.5,3.1],[5.5,3.1],[8,0]].forEach(([x,o])=>{const q=Math.sin(t+o)*k;L(C,2.7,`M${x} -7L${x+q*.4} -3.6L${x+q} ${-Math.max(0,Math.cos(t+o))*1.6-.8}`)});
+  L(C,2.8,run?'M-9 -10Q-16 -13 -22 -11':`M-9 -10Q-17 -11 -15.5 ${-19+Math.sin(t*.5)}`);
+  E(C,0,-9.6,11,4.9);E(C,11,-15,5.4,5);P('M6.4 -16.5L6.6 -23L11 -19.4zM11 -19.4L15 -22.8L15.8 -16.4z');
+  E('#ffd23f',13.2,-15.4,1.2,1.5);E(C,13.5,-15.4,.45,1.1);
+ }else{
+  // The same sitting cat as on the "Eggy's Island" label
+  g.scale(.86,.86);g.translate(-16,-29.5);
+  L(C,3,'M22.5 27c6 0 7.5-6.5 3.5-10');E(C,16,22.5,8,7);P('M10.6 9.5L10.8 2.6L15 7.2zM21.4 9.5L21.2 2.6L17 7.2z');E(C,16,12.2,6.6,6.6);
+  for(const x of[13.4,18.6]){E('#ffd23f',x,12,1.5,1.9);E(C,x,12,.5,1.4)}
+  g.fillStyle='#f08da0';g.fill(new Path2D('M15.2 14.6h1.6l-.8.9z'));
+ }
+ g.restore();
+}
 // Leaves and twigs blow past from 39 mph, roof shingles from 47
 function debris(g,x0,w,ph){
  if(w<39)return;
@@ -189,6 +231,8 @@ const safety = r => r >= 74 ? 'In a real hurricane, listen to local officials. I
 
 const dogWords = r => r >= 74 ? 'The shutters are closed. A note on the door says: Dog is safe!' : r >= 47 ? 'A small white dog barks at the window.'
   : r >= 13 ? 'A small white dog runs from window to window.' : 'A small white dog looks out of the window.';
+
+const catWords = r => r < 1 ? ' Eggy the black cat sleeps by the palm tree.' : r < 13 ? ' Eggy the black cat strolls on the grass.' : '';
 
 /* ===== Helpers ===== */
 const $ = id => document.getElementById(id);
@@ -261,7 +305,7 @@ function render() {
   const slider = $('try');
   slider.value = Math.min(160, r);
   slider.setAttribute('aria-valuetext', `${r} mph, ${names[level(r)][1]}`);
-  $('live').setAttribute('aria-label', `Koi windsock on a pole by a house, in ${r} mph wind. ${words} ${dogWords(r)}`);
+  $('live').setAttribute('aria-label', `Koi windsock on a pole by a house, in ${r} mph wind. ${words} ${dogWords(r)}${catWords(r)}`);
   target = v;
   if (!moving()) { w = target; paint(); }
 }
