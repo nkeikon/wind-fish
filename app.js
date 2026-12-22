@@ -100,7 +100,7 @@ const phrases = [
   'Smoke rises straight up.', 'Smoke drifts a little.', 'Leaves rustle.', 'Flags flutter.',
   'Dust and paper blow.', 'Small trees sway.', 'Big branches move.', 'Hard to walk against.',
   'Twigs snap off trees.', 'Roof shingles blow off.', 'Trees fall over.', 'Damage everywhere.',
-  'Roofs get damaged.', 'Trees block the roads.', 'Roofs can tear open.', 'Whole roofs can blow off.', 'Many homes are destroyed.',
+  'Roofs get damaged.', 'Trees block the roads.', 'Roofs can tear open.', 'Whole roofs can blow off.', 'The strongest hurricanes of all.',
 ];
 // What to do in real wind this strong. Wind speed alone can't say "stay" or "leave" (flooding matters too), so point to local officials.
 const safety = r => r >= 74 ? 'In a real hurricane, listen to local officials. If they say leave, leave right away. If not, stay inside, away from windows.'
