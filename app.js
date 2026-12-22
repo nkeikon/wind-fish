@@ -94,13 +94,17 @@ function fish(g,x0,y0,L,H,w,ph){
  g.save();g.translate(x0,y0);g.rotate(An[0]);g.beginPath();g.ellipse(0,0,H*.2,H*.82,0,0,7);g.fillStyle='#b83a12';g.fill();g.strokeStyle='#fff';g.lineWidth=3.2;g.stroke();g.restore();
 }
 
-/* ===== A short phrase for each wind level, in the same order as names ===== */
+/* ===== A short phrase for each wind level, in the same order as names =====
+   These say what the wind does, never what to do. Hurricane damage follows the National Hurricane Center's scale. */
 const phrases = [
   'Smoke rises straight up.', 'Smoke drifts a little.', 'Leaves rustle.', 'Flags flutter.',
   'Dust and paper blow.', 'Small trees sway.', 'Big branches move.', 'Hard to walk against.',
   'Twigs snap off trees.', 'Roof shingles blow off.', 'Trees fall over.', 'Damage everywhere.',
-  'Stay inside!', 'Stay inside!', 'Stay inside!', 'Stay inside!', 'Stay inside!',
+  'Roofs get damaged.', 'Trees block the roads.', 'Roofs can tear open.', 'Whole roofs can blow off.', 'Many homes are destroyed.',
 ];
+// What to do in real wind this strong. Wind speed alone can't say "stay" or "leave" (flooding matters too), so point to local officials.
+const safety = r => r >= 74 ? 'In a real hurricane, listen to local officials. If they say leave, leave right away. If not, stay inside, away from windows.'
+  : r >= 39 ? 'In real wind this strong, go inside and stay away from windows.' : '';
 
 /* ===== Helpers ===== */
 const $ = id => document.getElementById(id);
@@ -167,6 +171,8 @@ function render() {
   $('tag').textContent = play != null ? 'Simulated wind' : my ? 'My wind, ' + when(my.t) : 'Demo wind';
   $('back').hidden = play == null;
   $('note').hidden = r < 74;
+  const tip = safety(r);
+  if ($('advice').textContent !== tip) $('advice').textContent = tip;
   $('read').classList.toggle('d', r >= 55);
   const slider = $('try');
   slider.value = Math.min(160, r);

@@ -50,6 +50,7 @@ function cleanVisit(type, payload) { return { ...payload, title: 'Backyard wind 
       <button id="back" type="button" hidden>Back to my wind</button>
     </div>
     <input type="range" id="try" min="0" max="160" step="1" value="7">
+    <p class="safe" id="advice" aria-live="polite"></p>
   </div>
 
   <form class="my" id="myform" novalidate>
@@ -70,7 +71,7 @@ function cleanVisit(type, payload) { return { ...payload, title: 'Backyard wind 
     </div>
     <p class="err" id="myerr" aria-live="assertive"></p>
     <p class="res" id="myres" aria-live="polite"></p>
-    <p class="safe">Measure on ordinary breezy days with a grown-up's OK. In a storm, stay inside.</p>
+    <p class="safe">Measure on ordinary breezy days with a grown-up's OK. Never go out to measure in a storm.</p>
     <p class="small">Koinobori are carp windsocks. Families in Japan fly them for Children's Day, May 5.</p>
     <p class="small">This is a cartoon guide to wind. Real waves depend on more than wind.</p>
   </form>
