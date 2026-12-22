@@ -35,7 +35,7 @@ const EXAMPLE_MPH = 7;
 const OPEN_ZOOM_IN = 2;     // open this many zoom levels closer than "all six stations fit"
 const OLD_MS = 2 * 60 * 60 * 1000;
 
-/* ===== From the approved animation (Appendix A), plus storm effects that match the messages: roof, shutters, tree, debris ===== */
+/* ===== From the approved animation (Appendix A), plus storm effects that match the messages: roof, shutters, tree, debris, and a puppy at the windows ===== */
 const names=[[1,'Calm'],[4,'Light air'],[8,'Light breeze'],[13,'Gentle breeze'],[19,'Moderate breeze'],[25,'Fresh breeze'],[32,'Strong breeze'],[39,'Near gale'],[47,'Gale'],[55,'Strong gale'],[64,'Storm'],[74,'Violent storm'],[96,'Category 1 hurricane'],[111,'Category 2 hurricane'],[130,'Category 3 hurricane'],[157,'Category 4 hurricane'],[1e9,'Category 5 hurricane']];
 const hex=h=>[1,3,5].map(i=>parseInt(h.substr(i,2),16)),cl=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
 const ramp=(st,w)=>{let i=0;while(i<st.length-2&&w>st[i+1][0])i++;const[a,c]=st[i],[b,d]=st[i+1],t=cl((w-a)/(b-a)),x=hex(c),y=hex(d);return'rgb('+x.map((v,k)=>Math.round(v+(y[k]-v)*t))+')'};
@@ -62,7 +62,7 @@ function scene(g,W,H,w,ph){
  row(416,.042,Math.min(A,9),sea,3);
  // house
  F('rgba(0,0,0,.14)','M352 370 H532 L570 384 H384Z');F('#fff3dc','M352 266h180v104h-180z');F('#e6cfa9','M492 266h40v104h-40z');roof(F,S,w);F('#1d5d80','M428 310h34v60h-34z');O('#ffd23f',455,341,3);
- const win='M372 294h34v32h-34zM482 294h34v32h-34z';F(w>60?'#ffdc73':'#8ccbea',win);S('#fff',3,win+'M389 294v32M499 294v32');shutters(F,S,w);
+ const win='M372 294h34v32h-34zM482 294h34v32h-34z';F(w>=47?'#ffdc73':'#8ccbea',win);S('#fff',3,'M389 294v32M499 294v32');dog(g,win,w,ph);S('#fff',3,win);shutters(F,S,w);
  // palm
  const b=cl(w/160),j=Math.sin(ph*2.1)*(1+b*5)*cl(w/8),tx=266+b*62+j,ty=258+b*50;
  S('#9a6a3c',11,`M258 376 Q${254+b*4} ${318-b*4} ${tx} ${ty}`);
@@ -73,6 +73,7 @@ function scene(g,W,H,w,ph){
  S(w>70?'#a9b8c3':'#536977',5,'M388 212 V42');O('#ffd23f',388,38,6);
  debris(g,x0,w,ph);
  const dim=cl((w-60)/100)*.3;if(dim){g.fillStyle=`rgba(18,28,44,${dim})`;g.fillRect(x0,y0,W/s,H/s)}
+ dogNote(g,F,O,w);
  fish(g,402,84,160,27,w,ph);
  if(w>14&&w<74){const k=Math.min(14,w/5|0);for(let i=0;i<k;i++){const l=22+w*.6,x=((i*173+ph*(70+i%4*18))%(600-x0+l))+x0-l;S('rgba(255,255,255,.55)',2,`M${x} ${30+i*61%270} h${l}`)}}
  if(w>=74){const k=30+(w-74)*.8|0;let d='';for(let i=0;i<k;i++){const x=((i*97+ph*60)%(680-x0))+x0-40,y=(i*61+ph*26)%440-10;d+=`M${x} ${y}l${20+w*.09} ${11-w*.03}`}S('rgba(215,230,240,.5)',1.6,d)}
@@ -96,6 +97,46 @@ function shutters(F,S,w){
    F('#b06f38',`M${l} 291h${m}v38h${-m}z`);let q='';for(let y=297;y<327;y+=6)q+=`M${l+m*.2} ${y}h${m*.6}`;S('#7d4a22',2,q);S('#7d4a22',1.5,`M${l} 291h${m}v38h${-m}z`)}
   if(k===1){S('#5d3718',2.5,`M${x+19} 291v38`);S('#e3b574',4,`M${x+5} 310h28`)}
  }
+}
+// A small white dog at the windows: sits when calm, trots from 13 mph, runs from 39, barks from 47, ducks away as the shutters close
+const pup={x:null,ph:0,face:1};
+function dog(g,win,w,ph){
+ if(w>=74){pup.x=null;return}
+ const at=w<13||Math.floor((ph-2)/(w>=47?14:6))%2===0?389:499,d=ph-pup.ph;
+ // Walk toward the chosen window. When paused or just back, be there already.
+ if(pup.x==null||d===0)pup.x=at;else pup.x+=Math.max(-32*Math.abs(d),Math.min(32*Math.abs(d),at-pup.x));
+ pup.ph=ph;
+ const go=Math.sign(at-pup.x),side=go||w>=47,open=!go&&w>=47?cl(Math.sin(ph*1.6-1.6)*2.5):0;
+ if(go)pup.face=go;
+ const O=(x,y,r)=>{g.beginPath();g.arc(x,y,r,0,7);g.fill()},ink='#2b2320';
+ // One white for the whole puppy. A thin edge in the window color keeps it clear of the white window bar.
+ const fluff=f=>{g.fillStyle=w>=47?'#ffdc73':'#8ccbea';f(1.6);g.fillStyle='#fff';f(0)};
+ const head=o=>{O(0,-1,10.6+o);for(let i=0;i<18;i++)O(10*Math.cos(i*.349),10*Math.sin(i*.349)-1,1.9+o)};
+ // Small ears at eye level, so the lower face stays round. They lift in strong wind. A faint line shows them on the white fur.
+ const up=cl((w-36)/6),ear=(k,x,y,o,edge)=>{g.save();g.translate(x,y);g.rotate(-k*(.2+up*.75));g.beginPath();g.ellipse(0,3.4,2.9+o,4.6+o,0,edge?edge[0]:0,edge?edge[1]:7);
+  if(edge){g.strokeStyle='#bcc7ce';g.lineWidth=1.1;g.lineCap='round';g.stroke()}else g.fill();g.restore()};
+ g.save();g.clip(new Path2D(win));
+ g.translate(pup.x,313.5+cl((w-70)/2.5)*32+(go?-Math.abs(Math.sin(ph*2.4))*3:Math.sin(ph*.9)*.3));g.scale(.88,.88);
+ if(side){
+  g.scale(pup.face,1);g.translate(-2,0);
+  const tip=-open*.3;
+  fluff(o=>{O(-2,15,6.5+o);g.save();g.rotate(tip);head(o);O(9.6,1,3.5+o);O(8.2-open*.6,3+open*3.6,2.6+o);g.restore()});
+  g.rotate(tip);ear(-1,-2.6,-5.5,0,[-.9,4.04]);g.fillStyle=ink;
+  if(open>.1){g.beginPath();g.ellipse(9.8,4.5,2.6,2*open,.35,0,7);g.fill()}
+  O(12.6,-.4,1.8);O(5.6,-2,1.5);
+ }else{
+  fluff(o=>{O(0,15,6.5+o);head(o);for(const k of[-1,1])ear(k,k*10,-7,o)});
+  ear(-1,-10,-7,0,[-1.5,1.9]);ear(1,10,-7,0,[1.25,4.65]);
+  g.fillStyle=ink;O(-3.3,-.8,1.5);O(3.3,-.8,1.5);O(0,2.4,1.8);
+ }
+ g.restore();
+}
+// A note on the door once the shutters are closed, so nobody worries about the dog
+function dogNote(g,F,O,w){
+ if(w<74)return;
+ g.save();g.textAlign='center';g.textBaseline='middle';g.translate(445,329);g.rotate(-.05);F('rgba(0,0,0,.2)','M-27 -17h56v38h-56z');F('#fffdf2','M-28 -19h56v38h-56z');F('#f2c14e','M-9 -23h18v7h-18z');
+ g.fillStyle='#12293d';g.font='800 13px Nunito,system-ui,sans-serif';g.fillText('Dog is',-6,-6);g.fillText('safe!',-6,9);
+ O('#b83a12',19,5,4);[[13.5,0],[17,-3.5],[21.5,-3.5],[24.8,0]].forEach(q=>O('#b83a12',...q,1.7));g.restore();
 }
 // A small tree that sways, then falls over at storm strength
 function tree(g,S,O,w,ph){
@@ -145,6 +186,9 @@ const phrases = [
 // What to do in real wind this strong. Wind speed alone can't say "stay" or "leave" (flooding matters too), so point to local officials.
 const safety = r => r >= 74 ? 'In a real hurricane, listen to local officials. If they say leave, leave right away. If not, stay inside, away from windows.'
   : r >= 39 ? 'In real wind this strong, go inside and stay away from windows.' : '';
+
+const dogWords = r => r >= 74 ? 'The shutters are closed. A note on the door says: Dog is safe!' : r >= 47 ? 'A small white dog barks at the window.'
+  : r >= 13 ? 'A small white dog runs from window to window.' : 'A small white dog looks out of the window.';
 
 /* ===== Helpers ===== */
 const $ = id => document.getElementById(id);
@@ -217,7 +261,7 @@ function render() {
   const slider = $('try');
   slider.value = Math.min(160, r);
   slider.setAttribute('aria-valuetext', `${r} mph, ${names[level(r)][1]}`);
-  $('live').setAttribute('aria-label', `Koi windsock on a pole by a house, in ${r} mph wind. ${words}`);
+  $('live').setAttribute('aria-label', `Koi windsock on a pole by a house, in ${r} mph wind. ${words} ${dogWords(r)}`);
   target = v;
   if (!moving()) { w = target; paint(); }
 }
