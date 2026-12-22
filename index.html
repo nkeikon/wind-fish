@@ -22,6 +22,11 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@6.21.0/dist/maplibre-gl.css">
 <link rel="stylesheet" href="style.css">
 <script src="app.js" defer></script>
+<script>
+// Visitor counts (Umami). The page title can hold a child's saved name, so always send the plain title instead.
+function cleanVisit(type, payload) { return { ...payload, title: 'Backyard wind fish' }; }
+</script>
+<script defer src="https://cloud.umami.is/script.js" data-website-id="a0f1e32c-677e-41d0-8a0b-0407e660f51e" data-domains="nkeikon.github.io" data-before-send="cleanVisit"></script>
 </head>
 <body>
 <main class="page">

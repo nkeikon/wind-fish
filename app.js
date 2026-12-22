@@ -121,6 +121,9 @@ function when(t) {
     : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ', ' + time;
 }
 
+/* ===== Visitor counts: only that something was used, never what was typed ===== */
+function count(event, data) { try { if (window.umami) window.umami.track(event, data); } catch (e) { /* blocked: keep going */ } }
+
 /* ===== What the page remembers (this device only; works without it) ===== */
 const store = (() => {
   const KEY = 'windfish.v1';
@@ -235,6 +238,7 @@ $('myform').addEventListener('submit', e => {
   }
   store.set('my', my);
   $('myres').textContent = msg;
+  count('Fly the fish');
   play = null;
   render();
   renderBars();
@@ -325,7 +329,7 @@ const pad = () => {
 };
 const SVGNS = 'http://www.w3.org/2000/svg';
 
-function makeMarkerEl(s, onTap = () => openEntry(s.id)) {
+function makeMarkerEl(s, onTap = () => tapStation(s.id)) {
   const el = document.createElement('div');
   el.className = 'st';
   el.dataset.pos = s.side === 'left' ? 'l' : 'r';
@@ -439,7 +443,7 @@ function buildFallbackList() {
   const box = $('stlist'); box.textContent = '';
   STATIONS.forEach(s => {
     const b = document.createElement('button'); b.type = 'button'; b.dataset.id = s.id;
-    b.addEventListener('click', () => openEntry(s.id));
+    b.addEventListener('click', () => tapStation(s.id));
     box.append(b); drawStation(s.id);
   });
 }
@@ -534,6 +538,11 @@ $('home').addEventListener('click', () => islandView(!reduce.matches));
 
 /* ===== Entry row for one station ===== */
 POINTS.forEach((p, i) => { const o = document.createElement('option'); o.value = i; o.textContent = p; $('edir').append(o); });
+
+function tapStation(id) {
+  openEntry(id);
+  count('Station tap', { station: byId[id].name });
+}
 
 function openEntry(id) {
   const s = byId[id]; if (!s) return;
