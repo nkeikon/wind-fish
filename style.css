@@ -245,6 +245,7 @@ input[aria-invalid=true], select[aria-invalid=true] { border-color: var(--err); 
 .showing #back, .showing #advice { display: none; }
 .bub { background: #fff; color: #12293d; font-weight: 700; border-radius: 14px; box-shadow: 0 2px 8px rgba(0,0,0,.3); animation: pop .35s cubic-bezier(.3,1.6,.5,1); }
 @keyframes pop { from { transform: scale(.6); opacity: 0; } }
+.bub.bye { opacity: 0; transition: opacity .5s; }
 #p-city { position: relative; }
 .cityhint { position: absolute; left: 92px; top: -7px; padding: 3px 12px; white-space: nowrap; transform-origin: 0 50%; }
 .cityhint::before { content: ''; position: absolute; left: -9px; top: 50%; margin-top: -7px; border: 7px solid transparent; border-left: 0; border-right: 10px solid #fff; }

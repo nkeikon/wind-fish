@@ -766,7 +766,9 @@ $('noname').addEventListener('click', () => { store.set('name', null); showName(
 
 /* ===== First-visit help =====
    1. A card under the title asks for a name. 2. After Save or Not now, a hand slides the wind up to a hurricane and back down.
-   3. After they move the slider: "Now try your city!" Each one shows once; "Show me how to use this" plays them again. */
+   3. When the hand is done or a tap stops it, or after they move the slider: "Now try your city!" It fades away by itself, or at a tap.
+   Each one shows once; "Show me how to use this" plays them again. */
+const HINT_MS = 10000, FADE_MS = 500;     // how long the city hint stays, and its fade (same as .bub.bye in style.css)
 const HAND_TOP = 90, HAND_MS = 9000;      // how high the hand slides, and how long it takes
 let help = store.get('help');             // what was already shown: { hand, city, name }
 if (!help || typeof help !== 'object') {
@@ -793,37 +795,39 @@ function stopHand(keep) {
   if (!keep) play = null;
   render();
 }
-function startHand() {
+function startHand(delay = 1300) {
   if (help.hand || reduce.matches) return;
   const run = ++handRun;
   let start = 0;
   const wait = () => {
     if (run !== handRun || reduce.matches) return;
-    if (document.hidden || !inView($('try'))) return setTimeout(wait, 400);
+    if (document.hidden || !inView($('try'))) return setTimeout(wait, 100);
     shown('hand');
     handOn = true;
     document.body.classList.add('showing');
     placeHand();
     $('hand').classList.add('on');
-    setTimeout(() => requestAnimationFrame(slide), 700);
+    setTimeout(() => requestAnimationFrame(slide), 350);   // once the hand has faded in
   };
   const slide = now => {
     if (run !== handRun) return;
     start = start || now;
     const t = (now - start) / HAND_MS;
-    if (t >= 1) return stopHand();
+    if (t >= 1) { stopHand(); return cityHintSoon(); }
     const u = t < .5 ? t / .5 : t < .62 ? 1 : 1 - (t - .62) / .38, from = my ? my.mph : EXAMPLE_MPH;
     play = from + (HAND_TOP - from) * u * u * (3 - 2 * u);
     render(); placeHand();
     requestAnimationFrame(slide);
   };
-  setTimeout(wait, 1300);
+  setTimeout(wait, delay);
 }
 // Any touch or key stops the hand. Using something else on the page also closes the card or cancels what was about to start; scrolling doesn't.
+let stoppedHand = false;                  // this press stopped the hand: the city hint comes when they let go
 const touched = e => {
   if ($('namecard').contains(e.target) || (e.type === 'keydown' && /^(Tab|Shift)$/.test(e.key) && !handOn)) return;
   if (handOn || (e.target.closest && e.target.closest('input, button, select, a, summary, .mapbox'))) {
     if (!$('namecard').hidden) closeCard();
+    if (handOn && e.target !== $('city')) { if (e.type === 'keydown') cityHintSoon(); else stoppedHand = true; }
     stopHand(e.target === $('try'));
   }
 };
@@ -831,19 +835,51 @@ addEventListener('pointerdown', touched, true);
 addEventListener('keydown', touched, true);
 $('try').addEventListener('input', () => { stopHand(true); if (!help.hand) shown('hand'); });
 
+let hintTimers = [];                      // the hint about to open, and the fades
+let hintWaiting = false;                  // the hint is open, but the city box has not been on the screen yet
+const later = (f, ms) => hintTimers.push(setTimeout(f, ms));
 function hideCityHint() {
-  $('cityhint').hidden = $('tocity').hidden = true;
-  $('city').classList.remove('glow');
+  hintTimers.forEach(clearTimeout);
+  hintTimers = [];
+  hintWaiting = false;
+  for (const id of ['cityhint', 'tocity']) { $(id).hidden = true; $(id).classList.remove('bye'); }
+  $('city').classList.remove('glow', 'last');
+}
+function fadeOut(id) {
+  $(id).classList.add('bye');
+  later(() => { $(id).hidden = true; }, FADE_MS);
+}
+function cityBoxSeen() {                  // the bubble's time starts once the city box is on the screen
+  if (!hintWaiting || !inView($('city'))) return;
+  hintWaiting = false;
+  $('tocity').hidden = true;
+  later(() => { fadeOut('cityhint'); $('city').classList.add('last'); }, HINT_MS);
 }
 function showCityHint() {
   if (help.city || howNow() !== 'city') return;
+  hideCityHint();
   shown('city');
   $('cityhint').hidden = false;
   $('city').classList.add('glow');
-  $('tocity').hidden = inView($('city'));
+  hintWaiting = true;
+  cityBoxSeen();
+  if (!hintWaiting) return;
+  $('tocity').hidden = false;
+  later(() => fadeOut('tocity'), HINT_MS);
 }
-$('try').addEventListener('change', () => setTimeout(showCityHint, 900));
-addEventListener('scroll', () => { if (!$('tocity').hidden && inView($('city'))) $('tocity').hidden = true; }, { passive: true });
+const cityHintSoon = () => { if (!help.city) later(showCityHint, 50); };   // as the hand fades away
+$('try').addEventListener('change', cityHintSoon);
+// A tap anywhere closes the hint. A finger that scrolls ends in pointercancel, so scrolling down to the city box doesn't.
+const hintOnScreen = () => !$('tocity').hidden || (!$('cityhint').hidden && !hintWaiting);
+let hintPress = false;                    // the hint was already showing when this press began
+addEventListener('pointerdown', e => { hintPress = hintOnScreen() && !$('tocity').contains(e.target); }, true);
+for (const type of ['pointerup', 'pointercancel']) addEventListener(type, e => {
+  if (stoppedHand) cityHintSoon();
+  else if (hintPress && (type === 'pointerup' || e.target === $('try'))) hideCityHint();
+  stoppedHand = hintPress = false;
+}, true);
+for (const type of ['scroll', 'resize']) addEventListener(type, cityBoxSeen, { passive: true });
+$('city').addEventListener('animationiteration', () => { if ($('city').classList.contains('last')) $('city').classList.remove('glow', 'last'); });   // end the glow between pulses
 $('tocity').addEventListener('click', () => { $('tocity').hidden = true; $('myform').scrollIntoView({ block: 'start', behavior: glide() }); $('city').focus({ preventScroll: true }); });
 $('city').addEventListener('input', hideCityHint);
 $('myform').addEventListener('change', e => { if (e.target.name === 'how') hideCityHint(); });
@@ -872,7 +908,7 @@ function afterCard() {                    // Save, Not now, or a tap on the pict
   if (reduce.matches) { if (replay) showCityHint(); return; }
   if (help.hand) return;
   $('try').scrollIntoView({ block: 'nearest', behavior: glide() });
-  startHand();
+  startHand(50);                          // right as the card closes
 }
 $('notnow').addEventListener('click', afterCard);
 $('live').addEventListener('click', () => { if (!$('namecard').hidden) afterCard(); });
