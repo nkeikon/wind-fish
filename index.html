@@ -21,8 +21,8 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600&family=Nunito:wght@400;700&display=swap">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@6.21.0/dist/maplibre-gl.css">
 <!-- Raise both v numbers whenever style.css or app.js changes, so browsers never mix old and new files. -->
-<link rel="stylesheet" href="style.css?v=6">
-<script src="app.js?v=6" defer></script>
+<link rel="stylesheet" href="style.css?v=7">
+<script src="app.js?v=7" defer></script>
 <script>
 // Visitor counts (Umami). The page title can hold a child's saved name, so always send the plain title instead.
 function cleanVisit(type, payload) { return { ...payload, title: 'Backyard wind fish' }; }
@@ -69,7 +69,7 @@ function cleanVisit(type, payload) { return { ...payload, title: 'Backyard wind 
       <button class="go fly" type="submit" id="find">Find my wind</button>
     </div>
     <div class="seen" id="p-seen" hidden>
-      <p class="safe" id="seen-h">Look out the window. Tap what you see.</p>
+      <p class="safe" id="seen-h">Look out the window for a minute. Tap what you see most.</p>
       <div class="clues" id="clues" role="group" aria-labelledby="seen-h"></div>
     </div>
     <div class="row" id="p-type" hidden>

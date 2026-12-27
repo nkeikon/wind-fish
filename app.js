@@ -68,16 +68,17 @@ function scene(g,W,H,w,ph){
  F(ramp([[18,'#3d8545'],[160,'#1f4a31']],w),'M140 396 C180 366 232 354 300 354 H600 V408 C470 414 250 412 140 396Z');F(ramp([[18,'#56a555'],[74,'#4a8a50'],[160,'#2f603c']],w),'M146 391 C184 364 234 354 300 354 H600 V398 C470 404 252 403 146 391Z');
  row(416,.042,Math.min(A,9),sea,3);
  // house
- F('rgba(0,0,0,.14)','M352 370 H532 L570 384 H384Z');F('#fff3dc','M352 266h180v104h-180z');F('#e6cfa9','M492 266h40v104h-40z');roof(F,S,w);F('#1d5d80','M428 310h34v60h-34z');O('#ffd23f',455,341,3);
+ F('rgba(0,0,0,.14)','M352 370 H532 L570 384 H384Z');F('#fff3dc','M352 266h180v104h-180z');F('#e6cfa9','M492 266h40v104h-40z');chimney(F,O,w,ph);roof(F,S,w);F('#1d5d80','M428 310h34v60h-34z');O('#ffd23f',455,341,3);
  const win='M372 294h34v32h-34zM482 294h34v32h-34z';F(w>=47?'#ffdc73':'#8ccbea',win);S('#fff',3,'M389 294v32M499 294v32');dog(g,win,w,ph);S('#fff',3,win);shutters(F,S,w);
- // palm
- const b=cl(w/160),j=Math.sin(ph*2.1)*(1+b*5)*cl(w/8),tx=266+b*62+j,ty=258+b*50;
+ // palm: the big branches swing from 25 mph, and the whole trunk from 32
+ const b=cl(w/160),j=Math.sin(ph*2.1)*(1+b*5)*cl(w/8)+Math.sin(ph*1.05)*12*cl((w-30)/2),swing=1+cl(w/40)*4+8*cl((w-23)/2),tx=266+b*62+j,ty=258+b*50;
  S('#9a6a3c',11,`M258 376 Q${254+b*4} ${318-b*4} ${tx} ${ty}`);
  for(let i=1;i<6;i++){const t=i/6,x=(1-t)**2*258+2*t*(1-t)*(254+b*4)+t*t*tx,y=(1-t)**2*376+2*t*(1-t)*(318-b*4)+t*t*ty;S('#75482c',2.5,`M${x-5} ${y} l10 1`)}
- const c=cl(w/90)*.9;[[158,0],[22,0],[118,0],[62,0],[-158,1],[-24,1],[-68,1]].forEach(([d,h],i)=>{const q=(d+(((i-3)*15+4)-d)*c+Math.sin(ph*3.2+i*1.3)*(1+cl(w/40)*7)*cl(w/4))*Math.PI/180,l=56,ex=Math.cos(q)*l,ey=Math.sin(q)*l+15*(1-c),mx=Math.cos(q)*l*.5,my=Math.sin(q)*l*.5-13*(1-c),nx=-Math.sin(q)*8,ny=Math.cos(q)*8;
+ const c=cl(w/90)*.9;[[158,0],[22,0],[118,0],[62,0],[-158,1],[-24,1],[-68,1]].forEach(([d,h],i)=>{const q=(d+(((i-3)*15+4)-d)*c+Math.sin(ph*(3.2-1.6*cl((w-23)/2))+i*(1.3-.9*cl((w-23)/2)))*swing*cl(w/4))*Math.PI/180,l=56,ex=Math.cos(q)*l,ey=Math.sin(q)*l+15*(1-c),mx=Math.cos(q)*l*.5,my=Math.sin(q)*l*.5-13*(1-c),nx=-Math.sin(q)*8,ny=Math.cos(q)*8;
   F(h?'#46a35a':'#2f8545',`M${tx} ${ty} Q${mx+nx+tx} ${my+ny+ty} ${tx+ex} ${ty+ey} Q${mx-nx+tx} ${my-ny+ty} ${tx} ${ty}Z`)});O('#75482c',tx-3,ty+5,5);O('#75482c',tx+5,ty+6,5);
  tree(g,S,O,w,ph);
  S(w>70?'#a9b8c3':'#536977',5,'M388 212 V42');O('#ffd23f',388,38,6);
+ paper(g,x0,w,ph);
  eggy(g,w,ph);
  debris(g,x0,w,ph);
  const dim=cl((w-60)/100)*.3;if(dim){g.fillStyle=`rgba(18,28,44,${dim})`;g.fillRect(x0,y0,W/s,H/s)}
@@ -87,13 +88,32 @@ function scene(g,W,H,w,ph){
  if(w>=74){const k=30+(w-74)*.8|0;let d='';for(let i=0;i<k;i++){const x=((i*97+ph*60)%(680-x0))+x0-40,y=(i*61+ph*26)%440-10;d+=`M${x} ${y}l${20+w*.09} ${11-w*.03}`}S('rgba(215,230,240,.5)',1.6,d)}
  g.restore();
 }
-// Roof damage follows the messages: bare patches at 74, a hole at 111, much of the right side gone at 130. The left stays: it holds the pole.
+// Smoke for the calmest messages: straight up when calm, leaning over as the wind picks up, gone by 22 mph. The chimney goes with the roof at 130.
+function chimney(F,O,w,ph){
+ if(w>=130)return;
+ F('#8d4334','M476 180h17v40h-17z');F('#6f3227','M473 175h23v7h-23z');
+ const show=1-cl((w-10)/12);if(!show)return;
+ const lean=1.45*(1-Math.exp(-Math.max(0,w-.4)/4));
+ for(let i=0;i<9;i++){const t=(ph*.2+i/9)%1,l=t*92,x=484.5+Math.sin(lean)*l+Math.sin(t*7+i)*2.5*t,y=172-Math.cos(lean)*l;O(`rgba(232,237,240,${show*Math.min(1,t*8)*(1-t*t)})`,x,y,3.5+t*8)}
+}
+// Paper tumbling over the grass, with puffs of dust, from 13 mph until the leaves and twigs take over at 39
+function paper(g,x0,w,ph){
+ const show=cl(w-12)*(1-cl((w-37)/2));if(!show)return;
+ const W=640-x0;g.save();
+ for(let i=0;i<5;i++){const x=(i*.618%1*W+ph*(30+i%3*7))%W+x0-20,y=394+i%2*5;g.strokeStyle=`rgba(214,186,140,${.9*show})`;g.lineWidth=2.4;g.lineCap='round';g.beginPath();g.moveTo(x-16,y);g.quadraticCurveTo(x-4,y-7,x+7,y-3);g.quadraticCurveTo(x+12,y,x+7,y+2);g.stroke()}
+ for(let i=0;i<4;i++){const x=(i*.382%1*W+ph*(36+i*6))%W+x0-20,y=372-Math.abs(Math.sin(ph*1.1+i*1.9))*(16+i*6)+i%2*12;
+  g.save();g.translate(x,y);g.rotate(Math.sin(ph*1.5+i*2)*.9);g.scale(1,.45+.55*Math.abs(Math.cos(ph*1.7+i)));g.globalAlpha=show;g.fillStyle='#ffffff';g.strokeStyle='#7f909b';g.lineWidth=1.3;g.beginPath();g.rect(-7,-9,14,18);g.fill();g.stroke();g.beginPath();[-4,0,4].forEach(q=>{g.moveTo(-4,q);g.lineTo(4,q)});g.stroke();g.restore()}
+ g.restore();
+}
+// Roof damage follows the messages: one bare patch at 47, two at 64, more at 74, a hole at 111, much of the right side gone at 130. The left stays: it holds the pole.
 function roof(F,S,w){
  const gone=w>=130;
  if(gone){S('#c79a63',5,'M430 209 H496 L545 270 M462 209 L484 270 M480 209 L515 270');S('#a87c49',4,'M440 240 H520')}
  F('#a93a2b',gone?'M337 271 L388 206 H452 L446 220 L459 229 L452 244 L468 252 L463 271Z':'M337 271 L388 206 H496 L547 271Z');
  F('#c94f3c',gone?'M337 271 L388 206 H444 L439 221 L451 230 L444 245 L459 253 L455 271Z':'M337 271 L388 206 H451 L464 271Z');
- if(w>=74)F('#dcb982','M405 222h18v7h-8v7h-14v-7h4zM374 248h14v7h10v7h-24z'+(gone?'':'M470 216h16v7h8v7h-18v-7h-6zM508 250h12v7h8v7h-24v-7h4z'));
+ if(w>=47)F('#dcb982','M405 222h18v7h-8v7h-14v-7h4z');
+ if(w>=64)F('#dcb982','M374 248h14v7h10v7h-24z');
+ if(w>=74&&!gone)F('#dcb982','M470 216h16v7h8v7h-18v-7h-6zM508 250h12v7h8v7h-24v-7h4z');
  if(w>=96)F('#dcb982','M424 246h12v7h7v7h-19z'+(gone?'':'M476 250h13v7h6v7h-19z'));
  if(w>=111&&!gone){F('#35241f','M467 221 L486 215 L499 224 L510 240 L500 251 L483 247 L472 250 L475 235Z');S('#c79a63',3.5,'M481 219 L489 246 M494 223 L503 245')}
 }
@@ -148,11 +168,16 @@ function dogNote(g,F,O,w){
 }
 // A small tree that sways, then falls over at storm strength
 function tree(g,S,O,w,ph){
- const fall=cl((w-53)/4),a=fall*1.5+(1-fall)*(cl(w/60)*.35+Math.sin(ph*2.6)*.09*cl((w-4)/20));
+ // leaves rustle from 4 mph, the tree sways from 19, and falls at 55
+ const fall=cl(w-54),a=fall*1.5+(1-fall)*(cl(w/60)*.35+Math.sin(ph*2)*(.02*cl((w-8)/8)+.12*cl((w-17)/2)));
+ // at 96 a second one is down in front of the house
+ if(w>=96){g.save();g.translate(446,398);g.rotate(1.5);S('#75482c',3,'M-2 0 l-9 -9 M-2 0 l-12 -1 M-2 0 l-8 6');S('#8a5a34',6,'M0 0 V-34');O('#3c8f4b',-9,-42,11);O('#3c8f4b',9,-42,11);O('#4ba65b',0,-52,13);g.restore()}
  g.save();g.translate(318,377);
  if(fall>.5)S('#75482c',3,'M-2 0 l-9 -9 M-2 0 l-12 -1 M-2 0 l-8 6');
  g.rotate(a);S('#8a5a34',6,'M0 0 V-34');S('#8a5a34',3,'M0 -20 L9 -32');
- O('#3c8f4b',-9,-42,13);O('#3c8f4b',10,-42,13);O('#4ba65b',0,-54,15);O('#4ba65b',0,-40,11);g.restore();
+ const r=i=>Math.sin(ph*5+i*2.1)*1.3*cl((w-3)/2);
+ O('#3c8f4b',-9+r(0),-42+r(1),13);O('#3c8f4b',10+r(2),-42+r(3),13);O('#4ba65b',r(4),-54+r(5),15);O('#4ba65b',r(6),-40+r(7),11);
+ if(w>=3)for(let i=0;i<5;i++)S('#2f7d40',1.8,`M${-13+i*6+r(i)*1.6} ${-46-i%2*9+r(i+2)*1.6}q3 -4 6 0`);g.restore();
 }
 // Eggy the black cat: asleep by the palm with no wind, strolls in light wind, runs off to the right from 13 mph and comes back when it calms
 const egg={x:null,ph:0,face:1,wait:0,i:0},BED=247,STROLL=[455,330,400,BED];
@@ -225,16 +250,20 @@ function fish(g,x0,y0,L,H,w,ph){
 }
 
 /* ===== A short phrase for each wind level, in the same order as names =====
-   These say what the wind does, never what to do. Hurricane damage follows the National Hurricane Center's scale. */
+   These say what the wind does, never what to do. Below 74 mph they follow the Beaufort scale
+   (weather.gov/mfl/beaufort); hurricane damage follows the National Hurricane Center's scale. */
 const phrases = [
   'Smoke rises straight up.', 'Smoke drifts a little.', 'Leaves rustle.', 'Flags flutter.',
-  'Dust and paper blow.', 'Small trees sway.', 'Big branches move.', 'Hard to walk against.',
+  'Dust and paper blow.', 'Small trees sway.', 'Big branches move.', 'Whole trees move.',
   'Twigs snap off trees.', 'Roof shingles blow off.', 'Trees fall over.', 'Damage everywhere.',
   'Roofs get damaged.', 'Trees block the roads.', 'Roofs can tear open.', 'Whole roofs can blow off.', 'The strongest hurricanes of all.',
 ];
 // What to do in real wind this strong. Wind speed alone can't say "stay" or "leave" (flooding matters too), so point to local officials.
 const safety = r => r >= 74 ? 'In a real hurricane, listen to local officials. If they say leave, leave right away. If not, stay inside, away from windows.'
   : r >= 39 ? 'In real wind this strong, go inside and stay away from windows.' : '';
+// Steady wind can be mild while the gusts are dangerous. 58 mph is the National Weather Service's level for a severe thunderstorm.
+const GUST_DANGER = 58;
+const gustSafety = c => (c && !isOld(c.t) && c.gust >= GUST_DANGER ? 'In gusts this strong, go inside and stay away from windows.' : '');
 
 const dogWords = r => r >= 74 ? 'The shutters are closed. A note on the door says: Dog is safe!' : r >= 47 ? 'A small white dog barks at the window.'
   : r >= 13 ? 'A small white dog runs from window to window.' : 'A small white dog looks out of the window.';
@@ -339,7 +368,7 @@ function render() {
   $('tag').textContent = play != null ? 'Simulated wind' : my ? myTag() : 'Demo wind';
   $('back').hidden = play == null;
   $('note').hidden = r < 157;
-  const tip = safety(r);
+  const tip = safety(r) || (play == null ? gustSafety(myCity()) : '');
   if ($('advice').textContent !== tip) $('advice').textContent = tip;
   $('read').classList.toggle('d', r >= 55);
   const slider = $('try');
@@ -396,7 +425,7 @@ const CLUES = [
   [16, 'M13 6l12 3-3 12-12-3zM3 13h4M2 19h5M5 26h16M25 26h2'],
   [22, 'M10 29c0-6 1-9 5-13M12 16c-3-6 4-13 10-10 7 0 8 9 2 11-4 3-9 2-12-1zM3 9h5M2 14h5'],
   [28, 'M4 27C13 26 20 20 28 7M14 24c1-6-1-10-5-13M21 17c3 2 6 2 9 1M2 7h7M2 12h4'],
-  [35, 'M20 8a3 3 0 1 0 .1 0M18 14l-6 7 5 3-1 6M12 21l-6 7M17 15l6 3M26 9h4M27 14h4M26 24h4'],
+  [35, 'M9 30c0-6 2-10 6-14M14 30c0-5 1-8 4-12M12 18c-6-3-5-10 1-11 2-6 11-6 13-1 5 1 6 8 1 10-2 4-11 5-15 2zM1 8h6M1 14h5M1 20h6M4 30h15'],
 ];
 
 let result = null;        // { how, text() }: the answer under the form. text() runs again when the unit changes.
