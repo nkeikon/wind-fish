@@ -34,6 +34,13 @@ const SATELLITE = {
 const EXAMPLE_MPH = 7;
 const OPEN_ZOOM_IN = 2;     // open this many zoom levels closer than "all six stations fit"
 const OLD_MS = 2 * 60 * 60 * 1000;
+// Finds a city and its wind, anywhere in the world. Free for sites that don't earn money; the page must name it.
+const CITY_URL = 'https://geocoding-api.open-meteo.com/v1/search?count=20&language=en&format=json&name=';
+const WIND_URL = 'https://api.open-meteo.com/v1/forecast?current=wind_speed_10m,wind_gusts_10m,wind_direction_10m&wind_speed_unit=mph';
+const CITY_ZOOM = 10.5;     // how close the map goes to a city
+const MAX_CITIES = 20;      // most cities to keep; after that the oldest one goes
+const CITY_EVERY = 15 * 60 * 1000;
+const MAX_PLACES = 6;       // most cities to list when several share a name
 
 /* ===== From the approved animation (Appendix A), plus storm effects that match the messages: roof, shutters, tree, debris, a puppy at the windows, and Eggy the cat ===== */
 const names=[[1,'Calm'],[4,'Light air'],[8,'Light breeze'],[13,'Gentle breeze'],[19,'Moderate breeze'],[25,'Fresh breeze'],[32,'Strong breeze'],[39,'Near gale'],[47,'Gale'],[55,'Strong gale'],[64,'Storm'],[74,'Violent storm'],[96,'Category 1 hurricane'],[111,'Category 2 hurricane'],[130,'Category 3 hurricane'],[157,'Category 4 hurricane'],[1e9,'Category 5 hurricane']];
@@ -243,6 +250,22 @@ const level = v => names.findIndex(n => v < n[0]);
 const windWords = v => { const i = level(v); return names[i][1] + '. ' + phrases[i]; };
 const isOld = t => Date.now() - t > OLD_MS;
 const compass = deg => POINTS[Math.round((((deg % 360) + 360) % 360) / 22.5) % 16];
+
+/* ===== mph or km/h =====
+   Every speed is kept in mph and only shown in km/h. People can tap the unit to switch;
+   until they do, the device's time zone decides: mph in the U.S. and U.K., km/h everywhere else. */
+const KM = 1.609344;
+const MPH_ZONES = /^(US\/.+|America\/(New_York|Detroit|Chicago|Menominee|Denver|Boise|Phoenix|Los_Angeles|Anchorage|Juneau|Sitka|Metlakatla|Yakutat|Nome|Adak|Louisville|Indianapolis|Fort_Wayne|Shiprock|Kentucky\/.+|Indiana\/.+|North_Dakota\/.+|Puerto_Rico|St_Thomas)|Pacific\/(Honolulu|Guam|Saipan|Pago_Pago)|Europe\/(London|Belfast|Jersey|Guernsey|Isle_of_Man))$/;
+function startsInKm() {
+  let zone = '';
+  try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { /* go by language */ }
+  if (!zone || /^(Etc\/)?(UTC|GMT)$/.test(zone)) return !/-US$/i.test(navigator.language || '');   // some browsers hide the time zone
+  return !MPH_ZONES.test(zone);
+}
+let km = false;             // set from what the page remembers, below
+const unit = () => (km ? 'km/h' : 'mph');
+const num = mph => Math.round(km ? mph * KM : mph);
+const speed = mph => num(mph) + '\u00a0' + unit();
 const okMph = v => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 200;
 
 // Time he typed something, on this device. Adds the date if it was another day.
@@ -259,16 +282,30 @@ function count(event, data) { try { if (window.umami) window.umami.track(event, 
 /* ===== What the page remembers (this device only; works without it) ===== */
 const store = (() => {
   const KEY = 'windfish.v1';
-  let mem = {};
-  try { mem = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { mem = {}; }
-  if (!mem || typeof mem !== 'object') mem = {};
+  const read = () => { try { const m = JSON.parse(localStorage.getItem(KEY)); return m && typeof m === 'object' ? m : {}; } catch (e) { return {}; } };
+  let mem = read();
   return {
     get: k => mem[k],
-    set(k, v) { mem[k] = v; try { localStorage.setItem(KEY, JSON.stringify(mem)); } catch (e) { /* storage off: keep going */ } },
+    // Reads again first, so two open tabs don't undo each other's changes.
+    set(k, v) { mem = { ...mem, ...read(), [k]: v }; try { localStorage.setItem(KEY, JSON.stringify(mem)); } catch (e) { /* storage off: keep going */ } },
   };
 })();
 
-let my = (m => (m && okMph(m.mph) && Number.isFinite(m.t) && (m.how === 'spins' || m.how === 'mph')) ? m : null)(store.get('my'));
+km = typeof store.get('km') === 'boolean' ? store.get('km') : startsInKm();
+
+// how: 'city' (looked up), 'seen' (tapped what they see), 'spins' or 'mph' (typed in)
+let my = (m => (m && okMph(m.mph) && Number.isFinite(m.t) && ['city', 'seen', 'spins', 'mph'].includes(m.how)) ? m : null)(store.get('my'));
+
+/* Cities that were looked up, oldest first, kept on this device until they are removed:
+   { id, name, label, area, lat, lon, us, mph, gust, from, t }. "mine" is the id of the one the fish is flying in. */
+const okCity = c => !!c && ['id', 'name', 'label', 'area'].every(k => typeof c[k] === 'string') && Math.abs(c.lat) <= 90 && Math.abs(c.lon) <= 180
+  && okMph(c.mph) && Number.isFinite(c.t) && (c.gust == null || okMph(c.gust)) && (c.from == null || Number.isFinite(c.from));
+const cities = (Array.isArray(store.get('cities')) ? store.get('cities') : []).filter(okCity).slice(-MAX_CITIES);
+const saveCities = () => store.set('cities', cities);
+const myCity = () => (my && my.how === 'city' && cities.find(c => c.id === store.get('mine'))) || null;
+const cityName = c => (cities.some(o => o !== c && o.name === c.name) ? c.label : c.name);
+let near = myCity() || cities[cities.length - 1] || null;      // the city in the blue strip
+let away = !!near && store.get('away') === true;               // the map shows the cities instead of the island
 const entries = {};
 {
   const saved = store.get('stations') || {};
@@ -293,10 +330,13 @@ const paint = () => { if (live && live[1]) scene(...live, w, ph); };
 function render() {
   const v = play != null ? play : my ? my.mph : EXAMPLE_MPH;
   const r = Math.round(v), words = windWords(r);
-  $('mph').textContent = r;
+  $('mph').textContent = num(v);
+  $('mph').parentNode.classList.toggle('long', num(v) > 99);
+  $('unitname').textContent = unit();
+  $('unit').setAttribute('aria-label', `${unit()}. Switch to ${km ? 'mph' : 'km/h'}`);
   $('about').hidden = !(play == null && my && my.how === 'spins');
   $('name').textContent = words;
-  $('tag').textContent = play != null ? 'Simulated wind' : my ? 'My wind, ' + when(my.t) : 'Demo wind';
+  $('tag').textContent = play != null ? 'Simulated wind' : my ? myTag() : 'Demo wind';
   $('back').hidden = play == null;
   $('note').hidden = r < 157;
   const tip = safety(r);
@@ -304,10 +344,16 @@ function render() {
   $('read').classList.toggle('d', r >= 55);
   const slider = $('try');
   slider.value = Math.min(160, r);
-  slider.setAttribute('aria-valuetext', `${r} mph, ${names[level(r)][1]}`);
-  $('live').setAttribute('aria-label', `Koi windsock on a pole by a house, in ${r} mph wind. ${words} ${dogWords(r)}${catWords(r)}`);
+  slider.setAttribute('aria-valuetext', `${speed(v)}, ${names[level(r)][1]}`);
+  $('live').setAttribute('aria-label', `Koi windsock on a pole by a house, in ${speed(v)} wind. ${words} ${dogWords(r)}${catWords(r)}`);
   target = v;
   if (!moving()) { w = target; paint(); }
+}
+
+function myTag() {
+  const c = myCity();
+  if (c && !isOld(c.t)) return 'Estimate near ' + c.name;
+  return (my.how === 'city' ? 'Estimated wind' : my.how === 'seen' ? 'What I saw' : 'My wind') + ', ' + when(my.t);
 }
 
 $('try').addEventListener('input', e => { play = +e.target.value; render(); });
@@ -324,7 +370,9 @@ reduce.addEventListener ? reduce.addEventListener('change', motionPref) : reduce
 const FIELDS = {
   spins:  { el: 'spins',  min: 0, max: 2000, whole: true, empty: 'Type how many spins you counted in one minute.', bad: 'Spins should be a whole number from 0 to 2000, like 118.' },
   inches: { el: 'inches', min: 1, max: 24,   empty: 'Type how far it is from the middle to a cup, in inches.', bad: 'Middle to cup should be a number of inches from 1 to 24, like 4.' },
+  cm:     { el: 'inches', min: 2.5, max: 61, empty: 'Type how far it is from the middle to a cup, in centimeters.', bad: 'Middle to cup should be a number of centimeters from 3 to 60, like 10.' },
   mph:    { el: 'mymph',  min: 0, max: 200,  empty: 'Type the wind speed in mph.', bad: 'The wind speed should be a number from 0 to 200 mph, like 12.' },
+  kmh:    { el: 'mymph',  min: 0, max: 321,  empty: 'Type the wind speed in km/h.', bad: 'The wind speed should be a number from 0 to 321 km/h, like 20.' },
   emph:   { el: 'emph',   min: 0, max: 200,  empty: 'Type the wind speed in mph.', bad: 'The wind speed should be a number from 0 to 200 mph, like 12.' },
 };
 function readField(f) {
@@ -337,56 +385,275 @@ function readField(f) {
 }
 function showErr(box, el, msg) { box.textContent = msg; if (el) { el.setAttribute('aria-invalid', 'true'); el.focus(); } }
 function clearErr(box, ids) { box.textContent = ''; ids.forEach(id => $(id).removeAttribute('aria-invalid')); }
+const clearMyErr = () => clearErr($('myerr'), ['city', 'spins', 'inches', 'mymph']);
 
+// Things to see outside, one for each of the first eight wind levels, with a speed from the middle of that level.
+const CLUES = [
+  [0,  'M9 28V18h14v10M16 14c-3-2 3-4 0-6s2-4 0-6'],
+  [2,  'M4 28V18h12v10M10 14c1-4 5-2 7-5s5-1 7-4 3-1 5-2'],
+  [6,  'M6 26C4 12 14 5 27 5c0 13-7 23-21 21zM6 26 18 14'],
+  [10, 'M6 29V4M6 6c5-4 9 3 20-1v12c-11 4-15-3-20 1'],
+  [16, 'M13 6l12 3-3 12-12-3zM3 13h4M2 19h5M5 26h16M25 26h2'],
+  [22, 'M10 29c0-6 1-9 5-13M12 16c-3-6 4-13 10-10 7 0 8 9 2 11-4 3-9 2-12-1zM3 9h5M2 14h5'],
+  [28, 'M4 27C13 26 20 20 28 7M14 24c1-6-1-10-5-13M21 17c3 2 6 2 9 1M2 7h7M2 12h4'],
+  [35, 'M20 8a3 3 0 1 0 .1 0M18 14l-6 7 5 3-1 6M12 21l-6 7M17 15l6 3M26 9h4M27 14h4M26 24h4'],
+];
+
+let result = null;        // { how, text() }: the answer under the form. text() runs again when the unit changes.
+let cups = false;         // "Type it in" is asking for cup spins
+let options = [];         // cities that share the name that was looked up
+let asking = false;       // the list of those cities is open
+let added = null;         // id of the city this lookup put on the map, so "Not your city?" can swap it
+let lookup = 0;           // goes up with every new answer, so a slow lookup can't replace a newer one
 const howNow = () => $('myform').querySelector('input[name=how]:checked').value;
-function showHow() {
-  const spins = howNow() === 'spins';
-  $('f-spins').hidden = $('f-inches').hidden = !spins;
-  $('f-mph').hidden = spins;
-  clearErr($('myerr'), ['spins', 'inches', 'mymph']);
-}
-$('myform').querySelectorAll('input[name=how]').forEach(r => r.addEventListener('change', showHow));
 
-$('myform').addEventListener('submit', e => {
-  e.preventDefault();
-  const box = $('myerr');
-  clearErr(box, ['spins', 'inches', 'mymph']);
-  $('myres').textContent = '';
-  const how = howNow(), t = Date.now();
-  let mph, msg;
-  if (how === 'spins') {
-    const a = readField(FIELDS.spins), b = readField(FIELDS.inches);
-    if (a.err) return showErr(box, a.el, a.err);
-    if (b.err) return showErr(box, b.el, b.err);
-    store.set('inches', b.v);
-    mph = a.v * b.v * 2 * Math.PI * 60 / 63360 * 2.5;
-    if (mph > 200) return showErr(box, a.el, `That works out to about ${Math.round(mph)} mph, faster than this page can show. Try counting again.`);
-    my = { mph, how, spins: a.v, inches: b.v, t };
-    msg = `${a.v} spins at ${b.v} inches is about ${Math.round(mph)} mph.`;
-  } else {
-    const c = readField(FIELDS.mph);
-    if (c.err) return showErr(box, c.el, c.err);
-    mph = c.v;
-    my = { mph, how, t };
-    msg = `Flying the fish at ${Math.round(mph)} mph.`;
-  }
+function showMine() {
+  const how = howNow(), mine = result && result.how === how;
+  $('p-city').hidden = $('n-city').hidden = how !== 'city';
+  $('p-seen').hidden = how !== 'seen';
+  $('p-type').hidden = $('n-type').hidden = how !== 'type';
+  $('f-mph').hidden = $('typehint').hidden = cups;
+  $('f-spins').hidden = $('f-inches').hidden = !cups;
+  $('cups').textContent = cups ? 'I know the speed' : 'I counted cup spins';
+  $('l-mph').textContent = 'Wind speed, ' + unit();
+  $('mymph').placeholder = km ? 'like 20' : 'like 12';
+  $('l-inches').textContent = 'Middle to cup, ' + (km ? 'cm' : 'inches');
+  $('myres').textContent = mine ? result.text() : '';
+  // Someone who looked outside can check their guess against the city they looked up.
+  const check = mine && how === 'seen' && near && !isOld(near.t);
+  $('mycheck').hidden = !check;
+  $('mycheck').textContent = check ? `The estimate near ${cityName(near)} is ${speed(near.mph)}. How close were you?` : '';
+  $('places').hidden = !(how === 'city' && asking);
+  $('notmine').hidden = !(how === 'city' && mine && !asking && options.length > 1);
+  [...$('clues').children].forEach((b, i) => b.setAttribute('aria-pressed', String(!!my && my.how === 'seen' && my.clue === i)));
+}
+$('myform').querySelectorAll('input[name=how]').forEach(r => r.addEventListener('change', () => { clearMyErr(); showMine(); }));
+$('cups').addEventListener('click', () => { cups = !cups; clearMyErr(); showMine(); $(cups ? 'spins' : 'mymph').focus(); });
+
+// Every way of finding the wind ends here.
+function fly(m, how, text) {
+  lookup++;
+  busy(false);
+  my = { ...m, t: Date.now() };
   store.set('my', my);
-  $('myres').textContent = msg;
-  count('Fly the fish');
+  result = { how, text };
+  count('Fly the fish', { how: my.how });     // which way was used, never the city or the number
   play = null;
   render();
+  showMine();
   renderBars();
+}
+
+/* Look outside */
+CLUES.forEach(([mph, d], i) => {
+  const b = document.createElement('button'); b.type = 'button';
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  svg.setAttribute('viewBox', '0 0 32 32'); svg.setAttribute('aria-hidden', 'true');
+  p.setAttribute('d', d); svg.append(p);
+  const s = document.createElement('span'); s.textContent = phrases[i].replace('.', '');
+  b.append(svg, s);
+  b.addEventListener('click', () => fly({ mph, how: 'seen', clue: i }, 'seen', () => `${names[i][1]}: about ${speed(mph)}.`));
+  $('clues').append(b);
+});
+
+/* Look it up: city name → place → wind there now */
+function busy(on) { $('find').disabled = on; $('find').textContent = on ? 'Looking…' : 'Find my wind'; }
+async function getJson(url) {
+  const ac = new AbortController(), stop = setTimeout(() => ac.abort(), 15000);
+  try {
+    const res = await fetch(url, { signal: ac.signal });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return await res.json();
+  } finally { clearTimeout(stop); }
+}
+const plain = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+// The cities to offer, biggest first. U.S. and Canadian ones show the state or province, others the country.
+function pickPlaces(found, typed) {
+  let list = found.filter(p => p && p.name && Number.isFinite(p.latitude) && Number.isFinite(p.longitude));
+  const keep = f => { const some = list.filter(f); if (some.length) list = some; };
+  keep(p => /^PPL/.test(p.feature_code || ''));          // towns, not airports or lakes
+  const want = plain(typed.split(',')[0]);
+  keep(p => plain(p.name) === want);                      // the exact name, when there is one
+  list.sort((a, b) => (b.population || 0) - (a.population || 0));
+  const country = p => { if (p.country) return p.country; try { return new Intl.DisplayNames('en', { type: 'region' }).of(p.country_code); } catch (e) { return p.admin1; } };
+  const area = p => (['US', 'CA'].includes(p.country_code) && p.admin1) || country(p);
+  const short = p => [p.name, area(p)].filter(Boolean).join(', ');
+  const long = p => [p.name, p.admin2, p.admin1, p.country].filter((x, i, a) => x && a.indexOf(x) === i).join(', ');
+  const seen = new Set();
+  return list.map(p => ({ name: p.name, lat: p.latitude, lon: p.longitude, people: p.population || 0, area: area(p) || '', us: p.country_code === 'US',
+    label: list.filter(q => short(q) === short(p)).length > 1 ? long(p) : short(p) }))
+    .filter(p => !seen.has(p.label) && seen.add(p.label)).slice(0, MAX_PLACES);
+}
+// One city, or one far bigger than the rest: no need to ask.
+const clearPick = list => list.length === 1 || list[0].people >= 10 * Math.max(1, list[1].people);
+
+const NO_WIND = () => navigator.onLine ? "Couldn't get the wind right now. Try again in a minute." : 'No internet right now. Try again when you\'re back online.';
+function lookupFailed(id, msg, el) { if (id !== lookup) return; busy(false); showErr($('myerr'), el, msg); }
+
+async function findCity() {
+  const typed = $('city').value.trim(), id = ++lookup;
+  options = []; asking = false; result = null; added = null;
+  showMine();
+  if (!typed) return lookupFailed(id, 'Type the name of your city, like Toronto.', $('city'));
+  if (/\d/.test(typed)) return lookupFailed(id, 'Type the name of your city, not a zip or postal code.', $('city'));
+  busy(true);
+  let found;
+  try { found = (await getJson(CITY_URL + encodeURIComponent(typed))).results || []; }
+  catch (e) { return lookupFailed(id, NO_WIND()); }
+  if (id !== lookup) return;
+  const list = pickPlaces(found, typed);
+  if (!list.length) {
+    return lookupFailed(id, /[^\u0000-\u024f\u1e00-\u1eff\u2000-\u206f]/.test(typed) ? 'Type your city in English letters, like Tokyo.'
+      : "Couldn't find that city. Check the spelling, or try a bigger town nearby.", $('city'));
+  }
+  options = list;
+  if (clearPick(list)) return flyCity(list[0]);
+  busy(false);
+  askWhich();
+}
+function askWhich() {
+  asking = true;
+  result = { how: 'city', text: () => 'Which one is yours?' };
+  const box = $('places'); box.textContent = '';
+  options.forEach(p => {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = p.label;
+    b.addEventListener('click', () => flyCity(p));
+    box.append(b);
+  });
+  showMine();
+}
+$('notmine').addEventListener('click', () => { askWhich(); $('places').firstChild.focus(); });
+
+// Wind for one or more places, in the same order.
+async function getWind(places) {
+  const r = await getJson(`${WIND_URL}&latitude=${places.map(p => p.lat).join()}&longitude=${places.map(p => p.lon).join()}`);
+  return (Array.isArray(r) ? r : [r]).map(x => {
+    const c = (x && x.current) || {}, mph = c.wind_speed_10m;
+    return okMph(mph) ? { mph, gust: okMph(c.wind_gusts_10m) ? c.wind_gusts_10m : null,
+      from: Number.isFinite(c.wind_direction_10m) && Math.round(mph) > 0 ? c.wind_direction_10m : null, t: Date.now() } : null;
+  });
+}
+const gusts = c => (c.gust != null && num(c.gust) > num(c.mph) ? `, with gusts to ${speed(c.gust)}.` : '.');
+
+async function flyCity(p) {
+  const id = ++lookup, held = $('places').contains(document.activeElement);
+  clearMyErr();
+  busy(true);
+  let wind;
+  try { wind = (await getWind([p]))[0]; if (!wind) throw new Error('no wind'); }
+  catch (e) { return lookupFailed(id, NO_WIND()); }
+  if (id !== lookup) return;
+  const key = p.lat + ',' + p.lon;
+  if (added && added !== key) cities.splice(cities.findIndex(c => c.id === added), 1);     // the wrong city, picked a moment ago
+  let c = cities.find(o => o.id === key);
+  if (!c) {
+    c = { id: key, name: p.name, label: p.label, area: p.area, lat: p.lat, lon: p.lon, us: p.us };
+    cities.push(c);
+    if (cities.length > MAX_CITIES) cities.shift();
+    added = key;
+  } else if (added !== key) added = null;
+  Object.assign(c, wind);
+  near = c;
+  saveCities();
+  asking = false;
+  store.set('mine', c.id);
+  fly({ mph: c.mph, how: 'city' }, 'city', () => `Near ${c.label}: about ${speed(c.mph)}` + gusts(c));
+  showCities('new');
+  if (held) $('find').focus();
+}
+
+// Newer wind for every city, all in one request.
+let refreshing = false;
+async function refreshCities() {
+  if (refreshing || !cities.length || document.visibilityState !== 'visible' || cities.every(c => Date.now() - c.t < CITY_EVERY)) return;
+  refreshing = true;
+  const asked = [...cities];
+  try {
+    const winds = await getWind(asked);
+    asked.forEach((c, i) => { if (winds[i]) Object.assign(c, winds[i]); });
+    saveCities();
+    const c = myCity();
+    if (c) { my = { ...my, mph: c.mph, t: c.t }; store.set('my', my); render(); showMine(); }
+    if (away) showByron();
+    renderBars();
+  } catch (e) { /* keep the last wind; it fades when it gets old */ }
+  refreshing = false;
+}
+document.addEventListener('visibilitychange', refreshCities);
+
+function clearCities() {
+  cities.length = 0;
+  added = near = null;
+  saveCities();
+  render();
+  showMine();
+  backToIsland();
+  $('cmp-h').focus({ preventScroll: true });
+}
+$('clearcities').addEventListener('click', clearCities);
+
+function removeCity(c) {
+  const i = cities.indexOf(c); if (i < 0) return;
+  cities.splice(i, 1);
+  if (added === c.id) added = null;
+  saveCities();
+  if (near === c) near = myCity() || cities[cities.length - 1] || null;
+  render();
+  showMine();
+  if (!near) backToIsland(); else { drawTowns(); showByron(); renderBars(); }
+  $('cmp-h').focus({ preventScroll: true });
+}
+
+/* Type it in, and "Find my wind" */
+$('myform').addEventListener('submit', e => {
+  e.preventDefault();
+  const box = $('myerr'), how = howNow();
+  clearMyErr();
+  if (how === 'city') return $('find').disabled ? undefined : findCity();
+  if (how !== 'type') return;
+  result = null; showMine();
+  if (!cups) {
+    const c = readField(km ? FIELDS.kmh : FIELDS.mph);
+    if (c.err) return showErr(box, c.el, c.err);
+    const mph = km ? c.v / KM : c.v;
+    return fly({ mph, how: 'mph' }, 'type', () => `Flying the fish at ${speed(mph)}.`);
+  }
+  const a = readField(FIELDS.spins), b = readField(km ? FIELDS.cm : FIELDS.inches);
+  if (a.err) return showErr(box, a.el, a.err);
+  if (b.err) return showErr(box, b.el, b.err);
+  const inches = km ? b.v / 2.54 : b.v;
+  store.set('inches', inches);
+  const mph = a.v * inches * 2 * Math.PI * 60 / 63360 * 2.5;
+  if (mph > 200) return showErr(box, a.el, `That works out to about ${speed(mph)}, faster than this page can show. Try counting again.`);
+  fly({ mph, how: 'spins', spins: a.v, inches }, 'type', () => `${a.v} spins at ${km ? +(inches * 2.54).toFixed(1) + ' cm' : +inches.toFixed(1) + ' inches'} is about ${speed(mph)}.`);
+});
+
+/* Tap the unit to switch the whole page. Numbers already typed are changed to match. */
+$('unit').addEventListener('click', () => {
+  km = !km;
+  store.set('km', km);
+  const convert = (id, k) => { const v = $(id).value.trim().replace(',', '.'); if (v && Number.isFinite(+v)) $(id).value = +(km ? v * k : v / k).toFixed(1); };
+  convert('mymph', KM); convert('inches', 2.54);
+  clearMyErr();
+  showMine();
+  render();
+  renderBars();
+  showByron();
+  STATIONS.forEach(s => drawStation(s.id));
+  $('emsg').textContent = '';
+  count('Switch units', { unit: unit() });
 });
 
 function restoreForm() {
-  const inches = store.get('inches');
-  if (typeof inches === 'number' && inches >= 1 && inches <= 24) $('inches').value = inches;
+  const inches = store.get('inches'), saved = typeof inches === 'number' && inches >= 1 && inches <= 24;
+  $('inches').value = saved ? +(km ? inches * 2.54 : inches).toFixed(1) : km ? 10 : 4;
   if (my) {
-    $('myform').querySelector(`input[name=how][value=${my.how}]`).checked = true;
-    if (my.how === 'spins' && Number.isFinite(my.spins)) $('spins').value = my.spins;
-    if (my.how === 'mph') $('mymph').value = +my.mph.toFixed(1);
+    $('myform').querySelector(`input[name=how][value=${my.how === 'city' || my.how === 'seen' ? my.how : 'type'}]`).checked = true;
+    cups = my.how === 'spins';
+    if (cups && Number.isFinite(my.spins)) $('spins').value = my.spins;
+    if (my.how === 'mph') $('mymph').value = +(km ? my.mph * KM : my.mph).toFixed(1);
   }
-  showHow();
+  showMine();
 }
 
 /* ===== A name for the title, kept only in this device's browser ===== */
@@ -503,11 +770,11 @@ function paintSock(m, r, dot) {
   m.parts[5].setAttribute('d', sh.edge); m.parts[5].setAttribute('stroke', look.edge);
   Object.entries({ r: 5, fill: '#ffffff', stroke: '#12293d', 'stroke-width': 3 }).forEach(([k, v]) => m.pt.setAttribute(k, v));
 }
-const drawAllSocks = () => { STATIONS.forEach(s => drawSock(s.id)); if (byronMark) paintSock(byronMark, byronReading(), false); };
+const drawAllSocks = () => { STATIONS.forEach(s => drawSock(s.id)); if (byronMark) paintSock(byronMark, byronReading(), false); cities.forEach(c => { const v = towns.get(c.id); if (v) paintSock(v.m, c, false); }); };
 
 function speedDir(e) {
   const r = Math.round(e.mph);
-  return r === 0 ? '0 mph, calm' : `${r} mph` + (e.dir != null ? ` from ${POINTS[e.dir]}` : '');
+  return r === 0 ? `0 ${unit()}, calm` : speed(e.mph) + (e.dir != null ? ` from ${POINTS[e.dir]}` : '');
 }
 const stationLine = e => speedDir(e) + ' · ' + when(e.t);
 
@@ -541,10 +808,10 @@ function schedulePlace() {
   requestAnimationFrame(() => { placeQueued = false; placeLabels(); });
 }
 const overlap = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
-function sockBox(id, p) {
-  const s = byId[id], e = entries[id];
-  if (!e && s.start === 'dot') return { x: p.x - 9, y: p.y - 9, w: 18, h: 18 };
-  const b = (e ? sockShape(e.mph, e.dir == null ? null : e.dir * 22.5, 0, SOCK_ON) : sockShape(0, null, 0, SOCK_OFF)).box;
+// r = { mph, from } or null, like paintSock
+function sockBox(r, dot, p) {
+  if (!r && dot) return { x: p.x - 9, y: p.y - 9, w: 18, h: 18 };
+  const b = (r ? sockShape(r.mph, r.from, 0, SOCK_ON) : sockShape(0, null, 0, SOCK_OFF)).box;
   return { x: p.x + b.x0 - 4, y: p.y + b.y0 - 4, w: b.x1 - b.x0 + 8, h: b.y1 - b.y0 + 8 };
 }
 function placeLabels() {
@@ -552,14 +819,17 @@ function placeLabels() {
   const rel = el => { const r = el.getBoundingClientRect(); return { x: r.left - mb.left, y: r.top - mb.top, w: r.width, h: r.height }; };
   const ui = ['.mtitle', '.seg', '.zoom', '.home', '.maplibregl-ctrl-attrib', '#mapmsg']
     .map(q => $('mapbox').querySelector(q)).filter(el => el && el.offsetParent).map(rel);
-  const pts = {}, socks = [];
-  STATIONS.forEach(s => { if (marks[s.id]) { pts[s.id] = map.project([s.lon, s.lat]); socks.push(sockBox(s.id, pts[s.id])); } });
+  // The point's own place on screen: a city can sit on the next copy of the world.
+  const spot = m => { const r = m.hit.getBoundingClientRect(); return { x: r.left + r.width / 2 - mb.left, y: r.top + r.height / 2 - mb.top }; };
+  const list = away ? cities.filter(c => towns.has(c.id)).map(c => ({ m: towns.get(c.id).m, r: c, left: c.from > 180 && c.from < 360 }))
+    : STATIONS.filter(s => marks[s.id]).map(s => { const e = entries[s.id]; return { m: marks[s.id], r: e ? { mph: e.mph, from: e.dir == null ? null : e.dir * 22.5 } : null, dot: s.start === 'dot', left: s.side === 'left' }; });
+  list.forEach(o => { o.p = spot(o.m); });
+  const socks = list.map(o => sockBox(o.r, o.dot, o.p));
   const placed = [];
-  STATIONS.forEach(s => {
-    const m = marks[s.id]; if (!m) return;
-    const p = pts[s.id], w = m.lab.offsetWidth, h = m.lab.offsetHeight;
+  list.forEach(({ m, p, left }) => {
+    const w = m.lab.offsetWidth, h = m.lab.offsetHeight;
     let best = null;
-    (s.side === 'left' ? SPOTS_L : SPOTS_R).forEach((pos, i) => {
+    (left ? SPOTS_L : SPOTS_R).forEach((pos, i) => {
       const r = { x: pos[0] === 'r' ? p.x + 14 : p.x - 14 - w, y: pos[1] === 'u' ? p.y - h - 14 : pos[1] === 'd' ? p.y + 14 : p.y - h / 2, w, h };
       let score = i * 0.5;                                   // gently prefer the usual spot
       placed.forEach(o => { score += overlap(r, o) * 4; });
@@ -607,6 +877,7 @@ async function startMap() {
   map.touchZoomRotate.disableRotation();
   if (map.keyboard && map.keyboard.disableRotation) map.keyboard.disableRotation();
   map.on('move', schedulePlace);
+  map.on('idle', schedulePlace);
   map.on('resize', schedulePlace);
   if (document.fonts) document.fonts.ready.then(schedulePlace);
   map.on('error', () => { if (!navigator.onLine) showMapMsg("No internet right now. The map may stay blank until you're back online."); });
@@ -619,6 +890,7 @@ async function startMap() {
     drawStation(s.id);
   });
   addByronPin();
+  if (away) showCities(cities.length > 1 ? 'all' : 'near');
 }
 
 /* Byron Airport on the map: the same windsock as the stations, flying with Byron's
@@ -628,11 +900,12 @@ const byronReading = () => {
   const d = byron.data;
   return d && d.mph != null ? { mph: d.mph, from: Math.round(d.mph) > 0 ? d.dir : null } : null;
 };
+function goToStrip() {
+  $('byron').scrollIntoView({ block: 'center', behavior: reduce.matches ? 'auto' : 'smooth' });
+  $('byron').focus({ preventScroll: true });
+}
 function addByronPin() {
-  const m = makeMarkerEl({ id: 'KC83' }, () => {
-    $('byron').scrollIntoView({ block: 'center', behavior: reduce.matches ? 'auto' : 'smooth' });
-    $('byron').focus({ preventScroll: true });
-  });
+  const m = makeMarkerEl({ id: 'KC83' }, goToStrip);
   new ML.Marker({ element: m.el, anchor: 'center' }).setLngLat([BYRON_SPOT.lon, BYRON_SPOT.lat]).addTo(map);
   ['tabindex', 'role', 'aria-label'].forEach(a => m.el.removeAttribute(a));
   byronMark = m;
@@ -641,7 +914,7 @@ function addByronPin() {
 function drawByronPin() {
   const m = byronMark; if (!m) return;
   const d = byron.data, r = byronReading();
-  const line = r ? `${Math.round(r.mph)} mph` + (r.from != null ? ` from ${compass(r.from)}` : '')
+  const line = r ? speed(r.mph) + (r.from != null ? ` from ${compass(r.from)}` : '')
     : d ? 'No wind reading right now' : byron.error ? "Couldn't load the wind" : 'Getting the wind…';
   const b = document.createElement('b'); b.textContent = BYRON_SPOT.name;
   m.lab.textContent = ''; m.lab.append(b, document.createElement('br'), line);
@@ -649,6 +922,82 @@ function drawByronPin() {
   m.el.classList.toggle('old', !!(r && d.t && isOld(d.t)));
   m.hit.setAttribute('aria-label', `${BYRON_SPOT.name}: ${line}. Go to Byron's wind.`);
   paintSock(m, r, false);
+}
+
+/* The cities map: a windsock for every city that was looked up. The title and strip follow the city in "near". */
+const towns = new Map();      // city id → { m, pin }
+function drawTown(c) {
+  const { m } = towns.get(c.id), line = speed(c.mph) + (c.from != null ? ` from ${compass(c.from)}` : '');
+  const b = document.createElement('b'); b.textContent = cityName(c);
+  m.lab.textContent = ''; m.lab.append(b, document.createElement('br'), 'about ' + line);
+  m.el.classList.toggle('old', isOld(c.t));
+  m.el.classList.toggle('sel', c === near && cities.length > 1);
+  m.hit.setAttribute('aria-label', `${cityName(c)}: about ${line}. Show its wind.`);
+  paintSock(m, c, false);
+}
+function drawTowns() {
+  const show = map && away ? cities : [];
+  towns.forEach((v, id) => { if (!show.some(c => c.id === id)) { v.pin.remove(); towns.delete(id); } });
+  show.forEach(c => {
+    if (!towns.has(c.id)) {
+      const m = makeMarkerEl({ id: c.id }, () => { near = c; showByron(); renderBars(); if ($('mycheck').textContent) showMine(); goToStrip(); });
+      m.el.classList.add('town');
+      const pin = new ML.Marker({ element: m.el, anchor: 'center' }).setLngLat([c.lon, c.lat]).addTo(map);
+      ['tabindex', 'role', 'aria-label'].forEach(a => m.el.removeAttribute(a));
+      towns.set(c.id, { m, pin });
+    }
+    drawTown(c);
+  });
+  schedulePlace();
+}
+function showTitles() {
+  $('mapbox').classList.toggle('away', away);
+  $('mapname').textContent = away ? cityName(near) : "Eggy's Island";
+  $('mapsub').textContent = away ? (cityName(near) === near.name ? near.area : '') : 'Tap a station to add its wind';
+  $('mapcat').toggleAttribute('hidden', away);
+  $('mappane').setAttribute('aria-label', away ? 'Map of my cities' : "Weather stations on Eggy's Island");
+  // The satellite photos only cover the U.S.
+  const photos = !away || cities.every(c => c.us);
+  $('seg').hidden = !photos;
+  if (!photos && $('bSat').getAttribute('aria-pressed') === 'true') setBase(false);
+  $('cities').hidden = !(away ? cities.length > 1 : cities.length);
+  $('cities').textContent = away ? 'See all cities' : 'My cities';
+}
+// view: 'new' lands above the city and zooms in, 'near' goes straight there, 'all' fits every city.
+function showCities(view) {
+  away = true;
+  store.set('away', true);
+  if (sel) { const old = sel; sel = null; $('entry').hidden = true; drawStation(old); }
+  if (map) {
+    map.stop();
+    map.setMinZoom(0);
+    const at = [near.lon, near.lat];
+    if (view === 'all' && cities.length > 1) {
+      const v = map.cameraForBounds(allCities(), { padding: { top: 100, bottom: 150, left: 90, right: 115 }, maxZoom: CITY_ZOOM });
+      if (v) map.jumpTo(v);
+    } else if (view === 'new' && !reduce.matches) {
+      map.jumpTo({ center: at, zoom: CITY_ZOOM - 1.5 }); map.easeTo({ center: at, zoom: CITY_ZOOM, duration: 1200 });
+    } else map.jumpTo({ center: at, zoom: CITY_ZOOM });
+  }
+  showByron();
+  renderBars();
+}
+// The smallest box around every city, going across the Pacific when that is shorter.
+function allCities() {
+  const lons = cities.map(c => c.lon).sort((a, b) => a - b), n = lons.length;
+  let gap = lons[0] + 360 - lons[n - 1], west = lons[0], east = lons[n - 1];
+  for (let i = 1; i < n; i++) if (lons[i] - lons[i - 1] > gap) { gap = lons[i] - lons[i - 1]; west = lons[i]; east = lons[i - 1] + 360; }
+  const lats = cities.map(c => c.lat);
+  return [[west, Math.min(...lats)], [east, Math.max(...lats)]];
+}
+$('cities').addEventListener('click', () => showCities('all'));
+function backToIsland() {
+  if (!away) return islandView(!reduce.matches);
+  away = false;
+  store.set('away', false);
+  if (map) { map.stop(); islandView(false); map.setMinZoom(8); }
+  showByron();
+  renderBars();
 }
 
 function setBase(sat) {
@@ -668,7 +1017,7 @@ function islandView(animate) {
   const v = { center: [(b[0][0] + b[1][0]) / 2, (b[0][1] + b[1][1]) / 2], zoom: Math.min(18, (fitAll ? fitAll.zoom : 13) + OPEN_ZOOM_IN) };
   if (animate) map.easeTo(v); else map.jumpTo(v);
 }
-$('home').addEventListener('click', () => islandView(!reduce.matches));
+$('home').addEventListener('click', backToIsland);
 
 /* ===== Entry row for one station ===== */
 POINTS.forEach((p, i) => { const o = document.createElement('option'); o.value = i; o.textContent = p; $('edir').append(o); });
@@ -680,6 +1029,7 @@ function tapStation(id) {
 
 function openEntry(id) {
   const s = byId[id]; if (!s) return;
+  if (away) backToIsland();
   const prev = sel; sel = id;
   if (prev && prev !== id) drawStation(prev);
   drawStation(id);
@@ -779,21 +1129,38 @@ function scheduleByron() {
 document.addEventListener('visibilitychange', scheduleByron);
 $('bretry').addEventListener('click', () => { $('btitle').textContent = 'Byron Airport: getting the wind…'; loadByron(); });
 
+// A city's wind in the same strip, while the map is on the cities.
+function showCity() {
+  const title = `${cityName(near)}: ${speed(near.mph)}` + (near.from != null ? ` from ${compass(near.from)}` : '');
+  const sub = `Estimate from Open-Meteo at ${when(near.t)}` + gusts(near);
+  if ($('btitle').textContent !== title) $('btitle').textContent = title;
+  if ($('bsub').textContent !== sub) $('bsub').textContent = sub;
+  $('bretry').hidden = true;
+  $('byron').classList.toggle('old', isOld(near.t));
+  $('bfish').hidden = false;
+  $('bfish').setAttribute('aria-label', `Small koi flying in ${near.name}'s ${speed(near.mph)} wind`);
+  if (!moving()) { bw = bTarget(); paintByron(); }
+}
 function showByron() {
+  drawByronPin();
+  showTitles();
+  drawTowns();
+  if (away) return showCity();
+  const south = km ? '21\u00a0km south' : '13 miles south';
   const d = byron.data;
   let title, sub;
   const reading = d && d.mph != null;
   if (!d) {
     if (byron.error) { title = "Byron Airport: couldn't load the wind"; sub = byron.error === 'offline' ? "No internet right now. Try again when you're back online." : 'Check the internet, then try again.'; }
-    else { title = 'Byron Airport: getting the wind…'; sub = 'Loads by itself, 13 miles south.'; }
+    else { title = 'Byron Airport: getting the wind…'; sub = `Loads by itself, ${south}.`; }
   } else {
     const r = reading ? Math.round(d.mph) : null;
     title = !reading ? 'Byron Airport: No wind reading right now'
-      : `Byron Airport: ${r} mph` + (r > 0 && d.dir != null ? ` from ${compass(d.dir)}` : '');
-    if (!d.t) sub = 'Loads by itself, 13 miles south.';
-    else if (!reading) sub = `Last report ${laWhen(d.t)}, 13 miles south.`;
-    else if (isOld(d.t)) sub = `Measured ${age(d.t)} ago, at ${laWhen(d.t)}. 13 miles south.`;
-    else sub = `Loads by itself. Measured ${laWhen(d.t)}, 13 miles south.`;
+      : `Byron Airport: ${speed(d.mph)}` + (r > 0 && d.dir != null ? ` from ${compass(d.dir)}` : '');
+    if (!d.t) sub = `Loads by itself, ${south}.`;
+    else if (!reading) sub = `Last report ${laWhen(d.t)}, ${south}.`;
+    else if (isOld(d.t)) sub = `Measured ${age(d.t)} ago, at ${laWhen(d.t)}. ${south}.`;
+    else sub = `Loads by itself. Measured ${laWhen(d.t)}, ${south}.`;
     if (byron.error) sub += byron.error === 'offline' ? ' No internet right now.' : " Couldn't get a newer reading.";
   }
   if ($('btitle').textContent !== title) $('btitle').textContent = title;
@@ -802,17 +1169,17 @@ function showByron() {
   $('byron').classList.toggle('old', !!(reading && d.t && isOld(d.t)));
   const c = $('bfish');
   c.hidden = !reading;
-  c.setAttribute('aria-label', reading ? `Small koi flying in Byron's ${Math.round(d.mph)} mph wind` : 'No Byron koi without a reading');
+  c.setAttribute('aria-label', reading ? `Small koi flying in Byron's ${speed(d.mph)} wind` : 'No Byron koi without a reading');
   if (!moving()) { bw = bTarget(); paintByron(); }
-  drawByronPin();
 }
 
 // Small koi: the same fish() as the house, scaled down, with a little pole.
 let bw = 0, bph = 1, bctx = null;
-const bTarget = () => (byron.data && byron.data.mph != null ? byron.data.mph : 0);
+const stripWind = () => (away ? near : byronReading());
+const bTarget = () => { const r = stripWind(); return r ? r.mph : 0; };
 function fitByron() { bctx = fit($('bfish')); }
 function paintByron() {
-  if (!bctx || !(byron.data && byron.data.mph != null)) return;
+  if (!bctx || !stripWind()) return;
   const [g, W, H] = bctx, d = Math.min(2, devicePixelRatio || 1), s = 0.38, ox = 12, oy = 12;
   g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, W, H);
   g.setTransform(d * s, 0, 0, d * s, d * (ox - 388 * s), d * (oy - 84 * s));   // (388,84) → (ox,oy)
@@ -825,11 +1192,14 @@ function paintByron() {
 function renderBars() {
   const rows = [];
   // from: degrees the wind comes from, or null (his own wind has no direction)
-  if (my) rows.push({ name: 'My wind', mph: my.mph, from: null, cls: 'mine', about: my.how === 'spins' });
-  if (byron.data && byron.data.mph != null) rows.push({ name: 'Byron', mph: byron.data.mph, from: byron.data.dir, cls: byron.data.t && isOld(byron.data.t) ? 'old' : '' });
-  STATIONS.forEach(s => { const e = entries[s.id]; if (e) rows.push({ name: s.name, mph: e.mph, from: e.dir == null ? null : e.dir * 22.5, cls: isOld(e.t) ? 'old' : '' }); });
+  // On the cities map, compare the cities; the island's stations come back with the island.
+  const home = away ? myCity() : null;
+  if (my && !home) rows.push({ name: my.how === 'seen' ? 'What I saw' : 'My wind', mph: my.mph, from: null, cls: 'mine', about: my.how !== 'mph' });
+  if (away) cities.forEach(c => rows.push({ name: cityName(c), mph: c.mph, from: c.from, cls: (c === home ? 'mine' : '') + (isOld(c.t) ? ' old' : ''), about: true, city: c }));
+  if (!away && byron.data && byron.data.mph != null) rows.push({ name: 'Byron', mph: byron.data.mph, from: byron.data.dir, cls: byron.data.t && isOld(byron.data.t) ? 'old' : '' });
+  if (!away) STATIONS.forEach(s => { const e = entries[s.id]; if (e) rows.push({ name: s.name, mph: e.mph, from: e.dir == null ? null : e.dir * 22.5, cls: isOld(e.t) ? 'old' : '' }); });
   const top = Math.max(20, ...rows.map(r => r.mph));
-  const ul = $('bars'); ul.textContent = '';
+  const ul = $('bars'), held = ul.contains(document.activeElement) ? document.activeElement.dataset.id : null; ul.textContent = '';
   rows.forEach(r => {
     const li = document.createElement('li'); li.className = r.cls;
     const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = r.name;
@@ -846,10 +1216,18 @@ function renderBars() {
       a.style.transform = `rotate(${(r.from + 90) % 360}deg)`;
       v.append(a);
     }
-    v.append((r.about ? 'about ' : '') + mph + ' mph' + (dir ? ' from ' + compass(r.from) : ''));
+    v.append((r.about ? 'about ' : '') + speed(r.mph) + (dir ? ' from ' + compass(r.from) : ''));
+    if (r.city) {
+      const x = document.createElement('button'); x.type = 'button'; x.className = 'x'; x.textContent = '×'; x.dataset.id = r.city.id;
+      x.setAttribute('aria-label', 'Remove ' + r.name);
+      x.addEventListener('click', () => removeCity(r.city));
+      v.append(x);
+    }
     li.append(nm, tr, v); ul.append(li);
+    if (r.city && r.city.id === held) v.lastChild.focus();
   });
-  $('cmpnote').textContent = rows.length ? 'Fill in a station to add it here.' : 'Fly the fish or fill in a station to compare.';
+  $('clearcities').hidden = !(away && cities.length > 1);      // one city has its own ×
+  $('cmpnote').textContent = away ? 'Look up another city to add it here.' : rows.length ? 'Fill in a station to add it here.' : 'Fly the fish or fill in a station to compare.';
 }
 
 /* ===== Online / offline ===== */
@@ -868,17 +1246,18 @@ function tick(t) {
   const dt = Math.min(0.05, (t - last) / 1000 || 0); last = t;
   if (moving()) {
     w += (target - w) * Math.min(1, dt * 3); ph += dt * (0.5 + Math.min(w, 110) * 0.1); paint();
-    if (byron.data && byron.data.mph != null) { const bt = bTarget(); bw += (bt - bw) * Math.min(1, dt * 3); bph += dt * (0.5 + Math.min(bw, 110) * 0.1); paintByron(); }
+    if (stripWind()) { const bt = bTarget(); bw += (bt - bw) * Math.min(1, dt * 3); bph += dt * (0.5 + Math.min(bw, 110) * 0.1); paintByron(); }
     sockT += dt;
     STATIONS.forEach(s => { const e = entries[s.id]; if (e && e.mph > 0) drawSock(s.id); });
     const br = byronMark && byronReading();
     if (br && br.mph > 0) paintSock(byronMark, br, false);
+    towns.forEach((v, id) => { const c = cities.find(o => o.id === id); if (c && c.mph > 0) paintSock(v.m, c, false); });
   }
   requestAnimationFrame(tick);
 }
 
 // Refresh "old" fading, dates and Byron's age once a minute.
-setInterval(() => { STATIONS.forEach(s => drawStation(s.id)); renderBars(); showByron(); if (play == null) render(); }, 60000);
+setInterval(() => { STATIONS.forEach(s => drawStation(s.id)); renderBars(); showByron(); if (play == null) render(); refreshCities(); }, 60000);
 
 /* ===== Start ===== */
 live = fit($('live'));
@@ -892,4 +1271,5 @@ renderBars();
 showByron();
 startMap();
 loadByron();
+refreshCities();
 requestAnimationFrame(tick);
