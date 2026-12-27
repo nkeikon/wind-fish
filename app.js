@@ -65,7 +65,7 @@ function scene(g,W,H,w,ph){
    if(f>0){const l=(7+a*1.3)*f;S(`rgba(255,255,255,${.35+.6*f})`,1.5+a*.17,`M${x-l} ${y-a*.42+a*.35} Q${x-l*.2} ${y-a*.8} ${x+l*.7} ${y-a*.4}`)}
    else if(w>=1)S('rgba(213,240,250,.9)',2.5,`M${x-20} ${y+7} q10 -5 20 0 t20 0`);
    if(w>73)for(let d=0;d<3;d++)O('rgba(255,255,255,.7)',x+8+d*9,y-a*.8-3-d*3,1.6)}};
- const sea=ramp(SEA,w);if(x0>100)fishing(g,x0,w,ph);row(345,.075,A*.55,sea,0);row(364,.058,A*.8,sea,1);if(x0<=100)fishing(g,x0,w,ph);row(386,.046,A,sea,2);
+ const sea=ramp(SEA,w);if(x0>46)fishing(g,x0,w,ph);row(345,.075,A*.55,sea,0);row(364,.058,A*.8,sea,1);if(x0<=46)fishing(g,x0,w,ph);row(386,.046,A,sea,2);
  F(ramp([[18,'#3d8545'],[160,'#1f4a31']],w),'M140 396 C180 366 232 354 300 354 H600 V408 C470 414 250 412 140 396Z');F(ramp([[18,'#56a555'],[74,'#4a8a50'],[160,'#2f603c']],w),'M146 391 C184 364 234 354 300 354 H600 V398 C470 404 252 403 146 391Z');
  row(416,.042,Math.min(A,9),sea,3);
  // house
@@ -94,7 +94,7 @@ function scene(g,W,H,w,ph){
 // On wide screens it is on the open water at the left; on phones, on the water to the right of the house.
 const boat={ph:0,out:null,face:0};
 function fishing(g,x0,w,ph){
- const wide=x0<=100,d=ph-boat.ph,sec=Math.min(.1,Math.abs(d)/(.5+Math.min(w,110)*.1)),B=boat,home=w>=13;
+ const wide=x0<=46,d=ph-boat.ph,sec=Math.min(.1,Math.abs(d)/(.5+Math.min(w,110)*.1)),B=boat,home=w>=13;
  B.ph=ph;
  const far=wide?Math.max(150,92-x0+60):95; // how far it goes to be off the screen
  if(B.out==null||d===0&&!moving())B.out=home?far:0;
