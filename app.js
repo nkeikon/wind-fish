@@ -526,6 +526,7 @@ function fly(m, how, text) {
   my = { ...m, t: Date.now() };
   store.set('my', my);
   result = { how, text };
+  foundWind();
   count('Fly the fish', { how: my.how });     // which way was used, never the city or the number
   play = null;
   render();
@@ -757,10 +758,150 @@ function showName() {
 $('nameform').addEventListener('submit', e => {
   e.preventDefault();
   store.set('name', $('kid').value.trim().slice(0, 16) || null);
+  if (!help.name) shown('name');          // no need to ask again
   showName();
   $('whose').open = false;
 });
 $('noname').addEventListener('click', () => { store.set('name', null); showName(); $('kid').focus(); });
+
+/* ===== First-visit help =====
+   1. A card under the title asks for a name. 2. After Save or Not now, a hand slides the wind up to a hurricane and back down.
+   3. After they move the slider: "Now try your city!" Each one shows once; "Show me how to use this" plays them again. */
+const HAND_TOP = 90, HAND_MS = 9000;      // how high the hand slides, and how long it takes
+let help = store.get('help');             // what was already shown: { hand, city, name }
+if (!help || typeof help !== 'object') {
+  const known = !!(my || cities.length || store.get('name') || Object.keys(entries).length);   // they already know the page
+  help = { hand: known, city: known, name: known };
+  if (known) store.set('help', help);
+}
+const shown = k => { help[k] = true; store.set('help', help); };
+const inView = e => { const r = e.getBoundingClientRect(); return r.height > 0 && r.top >= 0 && r.bottom <= innerHeight; };
+const glide = () => (reduce.matches ? 'auto' : 'smooth');
+let handRun = 0;                          // goes up by one to stop the hand, or a card that is about to open
+let handOn = false;
+
+function placeHand() {
+  const s = $('try'), r = s.getBoundingClientRect();
+  $('hand').style.transform = `translate(${r.left + scrollX + 9 + s.value / 160 * (r.width - 18) - 23.5}px, ${r.top + scrollY + r.height / 2 - 3}px)`;
+}
+function stopHand(keep) {
+  handRun++;
+  if (!handOn) return;
+  handOn = false;
+  $('hand').classList.remove('on');
+  document.body.classList.remove('showing');
+  if (!keep) play = null;
+  render();
+}
+function startHand() {
+  if (help.hand || reduce.matches) return;
+  const run = ++handRun;
+  let start = 0;
+  const wait = () => {
+    if (run !== handRun || reduce.matches) return;
+    if (document.hidden || !inView($('try'))) return setTimeout(wait, 400);
+    shown('hand');
+    handOn = true;
+    document.body.classList.add('showing');
+    placeHand();
+    $('hand').classList.add('on');
+    setTimeout(() => requestAnimationFrame(slide), 700);
+  };
+  const slide = now => {
+    if (run !== handRun) return;
+    start = start || now;
+    const t = (now - start) / HAND_MS;
+    if (t >= 1) return stopHand();
+    const u = t < .5 ? t / .5 : t < .62 ? 1 : 1 - (t - .62) / .38, from = my ? my.mph : EXAMPLE_MPH;
+    play = from + (HAND_TOP - from) * u * u * (3 - 2 * u);
+    render(); placeHand();
+    requestAnimationFrame(slide);
+  };
+  setTimeout(wait, 1300);
+}
+// Any touch or key stops the hand. Using something else on the page also closes the card or cancels what was about to start; scrolling doesn't.
+const touched = e => {
+  if ($('namecard').contains(e.target) || (e.type === 'keydown' && /^(Tab|Shift)$/.test(e.key) && !handOn)) return;
+  if (handOn || (e.target.closest && e.target.closest('input, button, select, a, summary, .mapbox'))) {
+    if (!$('namecard').hidden) closeCard();
+    stopHand(e.target === $('try'));
+  }
+};
+addEventListener('pointerdown', touched, true);
+addEventListener('keydown', touched, true);
+$('try').addEventListener('input', () => { stopHand(true); if (!help.hand) shown('hand'); });
+
+function hideCityHint() {
+  $('cityhint').hidden = $('tocity').hidden = true;
+  $('city').classList.remove('glow');
+}
+function showCityHint() {
+  if (help.city || howNow() !== 'city') return;
+  shown('city');
+  $('cityhint').hidden = false;
+  $('city').classList.add('glow');
+  $('tocity').hidden = inView($('city'));
+}
+$('try').addEventListener('change', () => setTimeout(showCityHint, 900));
+addEventListener('scroll', () => { if (!$('tocity').hidden && inView($('city'))) $('tocity').hidden = true; }, { passive: true });
+$('tocity').addEventListener('click', () => { $('tocity').hidden = true; $('myform').scrollIntoView({ block: 'start', behavior: glide() }); $('city').focus({ preventScroll: true }); });
+$('city').addEventListener('input', hideCityHint);
+$('myform').addEventListener('change', e => { if (e.target.name === 'how') hideCityHint(); });
+
+let replay = false;                       // "Show me how to use this" was tapped
+function startHelp(focus) {
+  if (help.name) return startHand();
+  const run = ++handRun;
+  const open = () => {
+    if (run !== handRun) return;
+    if (document.hidden || !inView($('read').querySelector('h1'))) return setTimeout(open, 400);
+    shown('name');
+    $('kid2').value = $('kid').value;
+    $('namecard').hidden = false;
+    if (focus) $('kid2').focus({ preventScroll: true });
+  };
+  setTimeout(open, 900);
+}
+function closeCard() {
+  const h = $('read').querySelector('h1');
+  if ($('namecard').contains(document.activeElement)) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
+  $('namecard').hidden = true;
+}
+function afterCard() {                    // Save, Not now, or a tap on the picture: on to the hand
+  closeCard();
+  if (reduce.matches) { if (replay) showCityHint(); return; }
+  if (help.hand) return;
+  $('try').scrollIntoView({ block: 'nearest', behavior: glide() });
+  startHand();
+}
+$('notnow').addEventListener('click', afterCard);
+$('live').addEventListener('click', () => { if (!$('namecard').hidden) afterCard(); });
+$('namecard').addEventListener('keydown', e => { if (e.key === 'Escape') afterCard(); });
+$('namecard').addEventListener('submit', e => {
+  e.preventDefault();
+  const name = $('kid2').value.trim().slice(0, 16), h = $('read').querySelector('h1');
+  if (!name) return $('kid2').focus();
+  store.set('name', name);
+  showName();
+  afterCard();
+  h.classList.remove('new'); void h.offsetWidth; h.classList.add('new');
+});
+function foundWind() {                    // they found their own way, so these are no longer needed
+  hideCityHint();
+  if (!help.hand) shown('hand');
+  if (my.how === 'city' && !help.city) shown('city');
+}
+$('showme').addEventListener('click', e => {
+  replay = true;
+  help = { hand: false, city: false, name: false };
+  hideCityHint();
+  $('namecard').hidden = true;
+  $('myform').querySelector('input[name=how][value=city]').checked = true;
+  clearMyErr(); showMine();
+  play = null; render();
+  scrollTo({ top: 0, behavior: glide() });
+  startHelp(e.detail === 0);              // opened with the keyboard: start in the name box
+});
 
 /* ===== Map windsocks ===== */
 // A tapered tube of five bands. The wide end sits on (0,0). "from" is degrees
@@ -1361,4 +1502,5 @@ showByron();
 startMap();
 loadByron();
 refreshCities();
+startHelp();
 requestAnimationFrame(tick);

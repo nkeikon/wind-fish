@@ -237,3 +237,31 @@ input[aria-invalid=true], select[aria-invalid=true] { border-color: var(--err); 
 .doc table { width: 100%; border-collapse: collapse; margin: 16px 0 8px; font-size: 15px; line-height: 1.4; }
 .doc th, .doc td { text-align: left; vertical-align: top; padding: 8px 10px 8px 0; border-bottom: 1px solid var(--line); }
 .doc tbody th { white-space: nowrap; }
+
+/* ---------- First-visit help: a hand, a city hint and a name card ---------- */
+.hand { position: absolute; left: 0; top: 0; z-index: 20; width: 58px; height: 66px; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .35s, visibility .35s; filter: drop-shadow(0 2px 3px rgba(0,0,0,.35)); }
+.hand.on { opacity: 1; visibility: visible; }
+/* While the hand slides, nothing below it may appear and push the page down */
+.showing #back, .showing #advice { display: none; }
+.bub { background: #fff; color: #12293d; font-weight: 700; border-radius: 14px; box-shadow: 0 2px 8px rgba(0,0,0,.3); animation: pop .35s cubic-bezier(.3,1.6,.5,1); }
+@keyframes pop { from { transform: scale(.6); opacity: 0; } }
+#p-city { position: relative; }
+.cityhint { position: absolute; left: 92px; top: -7px; padding: 3px 12px; white-space: nowrap; transform-origin: 0 50%; }
+.cityhint::before { content: ''; position: absolute; left: -9px; top: 50%; margin-top: -7px; border: 7px solid transparent; border-left: 0; border-right: 10px solid #fff; }
+#city.glow { animation: glow 1.4s ease-in-out infinite; }
+@keyframes glow { 0%, 100% { box-shadow: 0 0 0 0 rgba(255,210,63,0); } 50% { box-shadow: 0 0 0 5px rgba(255,210,63,.75); } }
+.tocity { position: fixed; z-index: 15; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); width: 210px; margin-left: -105px; border: 0; }
+.namecard { position: absolute; z-index: 6; left: 14px; top: 70px; width: min(270px, calc(100% - 28px)); padding: 12px 14px 4px; transform-origin: 20% 0; }
+.namecard::before { content: ''; position: absolute; left: 28px; top: -11px; border: 9px solid transparent; border-top: 0; border-bottom: 12px solid #fff; }
+.namecard label { display: block; margin-bottom: 8px; font: 600 19px/1.2 Fredoka, system-ui, sans-serif; }
+.namecard .r { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.namecard input { flex: 1; margin: 0; background: #fff; color: #12293d; border-color: #6d8798; }
+.namecard input::placeholder { color: #56687a; opacity: 1; }
+.namecard .go { height: 46px; }
+.namecard span { font-weight: 400; font-size: 14px; line-height: 1.25; }
+#notnow { border: 0; padding: 0; background: none; color: #0b5f91; white-space: nowrap; }
+.read h1:focus { outline: none; }
+.read h1.new { animation: newname .9s ease-out; transform-origin: 0 50%; }
+@keyframes newname { 30% { transform: scale(1.14); color: #c93f17; } }
+#showme { margin: 0 20px 22px; }
+#try { scroll-margin-bottom: 40px; }
