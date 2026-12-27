@@ -43,7 +43,8 @@ const CITY_EVERY = 15 * 60 * 1000;
 const MAX_PLACES = 6;       // most cities to list when several share a name
 
 /* ===== From the approved animation (Appendix A), plus storm effects that match the messages: roof, shutters, tree, debris, a puppy at the windows, and Eggy the cat ===== */
-const names=[[1,'Calm'],[4,'Light air'],[8,'Light breeze'],[13,'Gentle breeze'],[19,'Moderate breeze'],[25,'Fresh breeze'],[32,'Strong breeze'],[39,'Near gale'],[47,'Gale'],[55,'Strong gale'],[64,'Storm'],[74,'Violent storm'],[96,'Category 1 hurricane'],[111,'Category 2 hurricane'],[130,'Category 3 hurricane'],[157,'Category 4 hurricane'],[1e9,'Category 5 hurricane']];
+// Everyday names for the Beaufort levels, so kids can follow them
+const names=[[1,'Calm'],[4,'Very light breeze'],[8,'Light breeze'],[13,'Gentle breeze'],[19,'Medium breeze'],[25,'Windy'],[32,'Very windy'],[39,'Strong wind'],[47,'Very strong wind'],[55,'Dangerous wind'],[64,'Storm'],[74,'Violent storm'],[96,'Category 1 hurricane'],[111,'Category 2 hurricane'],[130,'Category 3 hurricane'],[157,'Category 4 hurricane'],[1e9,'Category 5 hurricane']];
 const hex=h=>[1,3,5].map(i=>parseInt(h.substr(i,2),16)),cl=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
 const ramp=(st,w)=>{let i=0;while(i<st.length-2&&w>st[i+1][0])i++;const[a,c]=st[i],[b,d]=st[i+1],t=cl((w-a)/(b-a)),x=hex(c),y=hex(d);return'rgb('+x.map((v,k)=>Math.round(v+(y[k]-v)*t))+')'};
 const TOP=[[18,'#74c4ee'],[45,'#8ba3b1'],[74,'#7b8fa0'],[110,'#506173'],[160,'#1a2332']],LOW=[[18,'#cdeefa'],[45,'#c5d1d6'],[74,'#b0bcc3'],[110,'#84929c'],[160,'#465261']],SEA=[[18,'#3f9fc9'],[45,'#4e8799'],[74,'#3f697b'],[160,'#25414f']],FAR=[[18,'#6bbbdc'],[45,'#77a5b3'],[74,'#5d8493'],[160,'#3a5866']];
@@ -64,21 +65,22 @@ function scene(g,W,H,w,ph){
    if(f>0){const l=(7+a*1.3)*f;S(`rgba(255,255,255,${.35+.6*f})`,1.5+a*.17,`M${x-l} ${y-a*.42+a*.35} Q${x-l*.2} ${y-a*.8} ${x+l*.7} ${y-a*.4}`)}
    else if(w>=1)S('rgba(213,240,250,.9)',2.5,`M${x-20} ${y+7} q10 -5 20 0 t20 0`);
    if(w>73)for(let d=0;d<3;d++)O('rgba(255,255,255,.7)',x+8+d*9,y-a*.8-3-d*3,1.6)}};
- const sea=ramp(SEA,w);row(345,.075,A*.55,sea,0);row(364,.058,A*.8,sea,1);row(386,.046,A,sea,2);
+ const sea=ramp(SEA,w);if(x0>100)fishing(g,x0,w,ph);row(345,.075,A*.55,sea,0);row(364,.058,A*.8,sea,1);if(x0<=100)fishing(g,x0,w,ph);row(386,.046,A,sea,2);
  F(ramp([[18,'#3d8545'],[160,'#1f4a31']],w),'M140 396 C180 366 232 354 300 354 H600 V408 C470 414 250 412 140 396Z');F(ramp([[18,'#56a555'],[74,'#4a8a50'],[160,'#2f603c']],w),'M146 391 C184 364 234 354 300 354 H600 V398 C470 404 252 403 146 391Z');
  row(416,.042,Math.min(A,9),sea,3);
  // house
- F('rgba(0,0,0,.14)','M352 370 H532 L570 384 H384Z');F('#fff3dc','M352 266h180v104h-180z');F('#e6cfa9','M492 266h40v104h-40z');chimney(F,O,w,ph);roof(F,S,w);F('#1d5d80','M428 310h34v60h-34z');O('#ffd23f',455,341,3);
+ F('rgba(0,0,0,.14)','M352 370 H532 L570 384 H384Z');F('#fff3dc','M352 266h180v104h-180z');F('#e6cfa9','M492 266h40v104h-40z');roof(F,S,w);F('#1d5d80','M428 310h34v60h-34z');O('#ffd23f',455,341,3);
  const win='M372 294h34v32h-34zM482 294h34v32h-34z';F(w>=47?'#ffdc73':'#8ccbea',win);S('#fff',3,'M389 294v32M499 294v32');dog(g,win,w,ph);S('#fff',3,win);shutters(F,S,w);
+ blow(x0,w,ph);litter(g,true);
  // palm: the big branches swing from 25 mph, and the whole trunk from 32
  const b=cl(w/160),j=Math.sin(ph*2.1)*(1+b*5)*cl(w/8)+Math.sin(ph*1.05)*12*cl((w-30)/2),swing=1+cl(w/40)*4+8*cl((w-23)/2),tx=266+b*62+j,ty=258+b*50;
  S('#9a6a3c',11,`M258 376 Q${254+b*4} ${318-b*4} ${tx} ${ty}`);
  for(let i=1;i<6;i++){const t=i/6,x=(1-t)**2*258+2*t*(1-t)*(254+b*4)+t*t*tx,y=(1-t)**2*376+2*t*(1-t)*(318-b*4)+t*t*ty;S('#75482c',2.5,`M${x-5} ${y} l10 1`)}
  const c=cl(w/90)*.9;[[158,0],[22,0],[118,0],[62,0],[-158,1],[-24,1],[-68,1]].forEach(([d,h],i)=>{const q=(d+(((i-3)*15+4)-d)*c+Math.sin(ph*(3.2-1.6*cl((w-23)/2))+i*(1.3-.9*cl((w-23)/2)))*swing*cl(w/4))*Math.PI/180,l=56,ex=Math.cos(q)*l,ey=Math.sin(q)*l+15*(1-c),mx=Math.cos(q)*l*.5,my=Math.sin(q)*l*.5-13*(1-c),nx=-Math.sin(q)*8,ny=Math.cos(q)*8;
-  F(h?'#46a35a':'#2f8545',`M${tx} ${ty} Q${mx+nx+tx} ${my+ny+ty} ${tx+ex} ${ty+ey} Q${mx-nx+tx} ${my-ny+ty} ${tx} ${ty}Z`)});O('#75482c',tx-3,ty+5,5);O('#75482c',tx+5,ty+6,5);
+  F(h?'#46a35a':'#2f8545',`M${tx} ${ty} Q${mx+nx+tx} ${my+ny+ty} ${tx+ex} ${ty+ey} Q${mx-nx+tx} ${my-ny+ty} ${tx} ${ty}Z`)});O('#5f8a3a',tx,ty+1,4);
  tree(g,S,O,w,ph);
  S(w>70?'#a9b8c3':'#536977',5,'M388 212 V42');O('#ffd23f',388,38,6);
- paper(g,x0,w,ph);
+ litter(g,false);
  eggy(g,w,ph);
  debris(g,x0,w,ph);
  const dim=cl((w-60)/100)*.3;if(dim){g.fillStyle=`rgba(18,28,44,${dim})`;g.fillRect(x0,y0,W/s,H/s)}
@@ -88,22 +90,82 @@ function scene(g,W,H,w,ph){
  if(w>=74){const k=30+(w-74)*.8|0;let d='';for(let i=0;i<k;i++){const x=((i*97+ph*60)%(680-x0))+x0-40,y=(i*61+ph*26)%440-10;d+=`M${x} ${y}l${20+w*.09} ${11-w*.03}`}S('rgba(215,230,240,.5)',1.6,d)}
  g.restore();
 }
-// Smoke for the calmest messages: straight up when calm, leaning over as the wind picks up, gone by 22 mph. The chimney goes with the roof at 130.
-function chimney(F,O,w,ph){
- if(w>=130)return;
- F('#8d4334','M476 180h17v40h-17z');F('#6f3227','M473 175h23v7h-23z');
- const show=1-cl((w-10)/12);if(!show)return;
- const lean=1.45*(1-Math.exp(-Math.max(0,w-.4)/4));
- for(let i=0;i<9;i++){const t=(ph*.2+i/9)%1,l=t*92,x=484.5+Math.sin(lean)*l+Math.sin(t*7+i)*2.5*t,y=172-Math.cos(lean)*l;O(`rgba(232,237,240,${show*Math.min(1,t*8)*(1-t*t)})`,x,y,3.5+t*8)}
-}
-// Paper tumbling over the grass, with puffs of dust, from 13 mph until the leaves and twigs take over at 39
-function paper(g,x0,w,ph){
- const show=cl(w-12)*(1-cl((w-37)/2));if(!show)return;
- const W=640-x0;g.save();
- for(let i=0;i<5;i++){const x=(i*.618%1*W+ph*(30+i%3*7))%W+x0-20,y=394+i%2*5;g.strokeStyle=`rgba(214,186,140,${.9*show})`;g.lineWidth=2.4;g.lineCap='round';g.beginPath();g.moveTo(x-16,y);g.quadraticCurveTo(x-4,y-7,x+7,y-3);g.quadraticCurveTo(x+12,y,x+7,y+2);g.stroke()}
- for(let i=0;i<4;i++){const x=(i*.382%1*W+ph*(36+i*6))%W+x0-20,y=372-Math.abs(Math.sin(ph*1.1+i*1.9))*(16+i*6)+i%2*12;
-  g.save();g.translate(x,y);g.rotate(Math.sin(ph*1.5+i*2)*.9);g.scale(1,.45+.55*Math.abs(Math.cos(ph*1.7+i)));g.globalAlpha=show;g.fillStyle='#ffffff';g.strokeStyle='#7f909b';g.lineWidth=1.3;g.beginPath();g.rect(-7,-9,14,18);g.fill();g.stroke();g.beginPath();[-4,0,4].forEach(q=>{g.moveTo(-4,q);g.lineTo(4,q)});g.stroke();g.restore()}
+// A little fishing boat: a river otter fishes from it below 13 mph, then pulls in the line and heads home until it calms down.
+// On wide screens it is on the open water at the left; on phones, on the water to the right of the house.
+const boat={ph:0,out:null,face:0};
+function fishing(g,x0,w,ph){
+ const wide=x0<=100,d=ph-boat.ph,sec=Math.min(.1,Math.abs(d)/(.5+Math.min(w,110)*.1)),B=boat,home=w>=13;
+ B.ph=ph;
+ const far=wide?Math.max(150,92-x0+60):95; // how far it goes to be off the screen
+ if(B.out==null||d===0&&!moving())B.out=home?far:0;
+ let going=0;
+ if(d!==0){const to=home?far:0;if(B.out!==to){going=Math.sign(to-B.out);const v=(home?48:30)*(wide?1:.75)*sec;B.out=Math.abs(to-B.out)<=v?to:B.out+going*v}}
+ B.out=Math.min(B.out,far);if(B.out>=far)return;
+ const side=wide?-1:1,k=wide?1.12:.72,X=(wide?92:571)+side*B.out,Y=(wide?383:344)+Math.sin(ph*1.3)*(.4+Math.min(w,30)*.11);
+ // it turns around smoothly when it changes direction
+ const want=going?side*going:side;B.face=!B.face||d===0?want:cl(B.face+want*sec*4,-1,1);
+ const face=B.face,fishingNow=!going&&!home;
+ const O=(c,x,y,r)=>{g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,7);g.fill()},P=(c,p)=>{g.fillStyle=c;g.fill(new Path2D(p))},L=(c,l,p)=>{g.strokeStyle=c;g.lineWidth=l;g.lineCap=g.lineJoin='round';g.stroke(new Path2D(p))};
+ // smoke, white like steam: straight up when calm, leaning from 1 mph, thin by 12
+ const show=1-cl((w-4)/8),lean=1.35*(1-Math.exp(-Math.max(0,w-.4)/4)),sx=X-18*face*k,sy=Y-36*k;
+ if(show)for(const[c,e]of[['150,180,198',.9],['255,255,255',0]])for(let i=0;i<9;i++){const t=(ph*.16+i/9)%1,l=t*(wide?58:44);O(`rgba(${c},${(e?.4:.95)*show*Math.min(1,t*8)*(1-t*t)})`,sx+Math.sin(lean)*l+Math.sin(t*7+i)*1.4*t,sy-Math.cos(lean)*l,(1.8+t*4.2)*(wide?1:.8)+e)}
+ g.save();g.translate(X,Y);g.scale(k*face,k);g.rotate(Math.sin(ph*1.1)*Math.min(.07,.004+w*.004));
+ // plain toy-block shapes: a smokestack, a cabin and a hull
+ P('#7f8b93','M-21 -35h6v12h-6z');P('#fffaf0','M-27 -25H-6V-8H-27z');P('#5fb0d8','M-21.5 -20.5h10v7h-10z');
+ // a river otter: a long body, a wide flat head, a pale throat, and a thick tail over the side
+ const E=(c,x,y,a,b)=>{g.fillStyle=c;g.beginPath();g.ellipse(x,y,a,b,0,0,7);g.fill()},K='#241a14',FUR='#7d5335',PALE='#e2c9a4';
+ const otter=draw=>{g.save();g.translate(13,2);g.scale(1.3,1.3);draw();g.restore()};
+ otter(()=>{
+  P(FUR,'M-6 -7Q-6.6 -14 -5 -21Q-4.4 -25 0 -25H2Q6 -25 6.4 -21Q7.6 -14 6.6 -7z');P(PALE,'M-1.8 -7Q-2.6 -15 -2 -22H5Q5.6 -15 4.6 -7z');
+  E(FUR,-4.7,-29.8,1.35,1.2);E(FUR,6.9,-29.8,1.35,1.2);P(FUR,'M-5.8 -26.6Q-5.8 -31.6 1.1 -31.6Q8 -31.6 8 -26.6Q8 -22.4 1.1 -22.4Q-5.8 -22.4 -5.8 -26.6z');
+  E(PALE,1.1,-24.9,5.2,2.9);E(K,1.1,-26.9,1.75,1.05);E(K,-2.5,-28.2,.8,.85);E(K,4.7,-28.2,.8,.85);
+  L(K,.5,'M1.1 -26V-25M-1.2 -24.5Q.2 -23.6 1.1 -24.9Q2 -23.6 3.4 -24.5');L('#5a3b25',.35,'M-1.8 -25.6l-4.6 -.7M-1.8 -24.9l-4.2 .8M4 -25.6l4.6 -.7M4 -24.9l4.2 .8');
+  L(FUR,2.6,'M3 -14.5L6 -12.6');
+  if(fishingNow){const n=Math.sin(ph*1.4)*.7;L('#6b4528',1.2,`M4.4 -12.4L16 ${-25+n}`);L('rgba(60,80,95,.75)',.6,`M16 ${-25+n}Q18.4 -12 18 2`);O('#e23b2e',18,1.2+n*.5,1.3)}
+  else L('#6b4528',1.2,'M6 -10L11.5 -30');
+ });
+ // hull
+ P('#d9483b','M-33 -9.5H33L27 6H-27z');
+ otter(()=>P(FUR,'M-7 -10.5H-1.4Q-.8 -4 -4.4 0Q-7.4 3.2 -11.4 3Q-12.8 2.6 -11.6 1.6Q-7.6 -1 -7 -10.5z'));
  g.restore();
+}
+// Paper always comes out from behind the palm and leaves at the right; from 39 mph the leaves and twigs take over.
+const PAPER=[['#fffdf6','M-8 -1.5L-5.5 -6.5L-1 -5L2.5 -8L7.5 -4.5L6.5 -.5L8.5 3L4 7.5L.5 6L-4.5 7.8L-7 4Z'],['#e4e1d6','M-1 -5L2.5 -8L3 -2.5L-1.5 0Z'],['#d3d0c5','M6.5 -.5L8.5 3L4 7.5L1.5 2.5Z'],['#efece2','M-8 -1.5L-1.5 0L-4 4L-7 4Z'],['#c9c6bb','M-4 4L1.5 2.5L.5 6L-4.5 7.8Z']];
+const PALM=258,trash={ph:0,balls:[],dust:[],next:.4,puff:.2,n:0};
+function blow(x0,w,ph){
+ const d=ph-trash.ph,sec=Math.min(.1,Math.abs(d)/(.5+Math.min(w,110)*.1)),on=w>=13&&w<39,T=trash;
+ T.ph=ph;
+ const ball=(x,p)=>({x,y:387+T.n++%3*3,h:0,up:0,a:T.n*2,o:1,p,s:T.n*1.7,k:T.n%2?.84:.72}),puff=(x,t)=>({x,t,y:388+T.n++%3*4});
+ if(d===0){ // paused, or a device set to less motion: one still ball and one puff
+  if(!on)T.balls=[],T.dust=[];else if(!moving()&&!T.balls.length)T.balls=[ball(340,1)],T.dust=[puff(312,.45)];
+ }else{
+  if(on){
+   if((T.next-=sec)<=0&&T.balls.length<2){T.balls.push(ball(PALM,0));T.next=4+Math.random()*4}
+   if((T.puff-=sec)<=0){T.dust.push(puff(Math.max(165,x0)+Math.random()*(500-Math.max(165,x0)),0));T.puff=.5+Math.random()*.8}
+  }else T.next=.4;
+  T.balls=T.balls.filter(b=>{
+   // the wind pushes in gusts: a quick roll, then almost a stop, then off again
+   b.s+=sec;const gust=.5+.5*Math.sin(b.s*2.1)*Math.cos(b.s*.8),v=w<8?w*4:(30+w*3)*(.3+1.3*gust*gust);
+   if(b.p<1){b.p=Math.min(1,b.p+sec/.9);b.x=PALM+b.p*32;b.a+=sec*4.5;return true}
+   b.x+=v*sec;b.a+=v*sec/(b.h>0?14:6.5);
+   b.up-=260*sec;b.h+=b.up*sec;if(b.h<=0){b.h=0;b.up=b.up<-45?-b.up*.35:0;if(!b.up&&w>=13&&gust>.6&&Math.random()<sec*1.6)b.up=40+Math.random()*(20+w)}
+   if(w<8)b.o-=sec*.6;
+   return b.x<625&&b.o>0});
+  T.dust=T.dust.filter(q=>{q.t+=sec/1.9;q.x+=(30+w*2.6)*sec;return q.t<1});
+ }
+}
+// Drawn in two passes: paper still behind the palm first, then dust and the rest in front
+function litter(g,back){
+ if(!back)for(const q of trash.dust){const o=Math.sin(Math.PI*q.t),r=5+q.t*9;
+  for(const[i,X,Y,R]of[[0,0,0,1],[1,-r*1.1,2,.75],[2,r,1.5,.7]]){g.fillStyle=`rgba(226,202,152,${.38*o})`;g.beginPath();g.ellipse(q.x+X,q.y-q.t*9+Y,r*1.35*R,r*.62*R,0,0,7);g.fill()}
+  g.fillStyle=`rgba(196,164,108,${.8*o})`;for(let i=0;i<5;i++){g.beginPath();g.arc(q.x-14+i*8+q.t*i*3,q.y-3-(i*7%11)*(.4+q.t),1.1,0,7);g.fill()}}
+ for(const b of trash.balls){if(back!==b.p<1)continue;g.save();g.globalAlpha=b.o;
+  // small enough at first to hide behind the trunk, then a bit bigger as it rolls closer
+  const y=b.p<1?368+(b.y-368)*b.p-7*Math.sin(Math.PI*b.p):b.y-b.h,k=.58+(b.k-.58)*b.p;
+  if(b.p>=1){g.fillStyle=`rgba(0,0,0,${.18*(1-cl(b.h/40))})`;g.beginPath();g.ellipse(b.x,b.y+5.5,6,1.6,0,0,7);g.fill()}
+  g.translate(b.x,y);g.rotate(b.a);g.scale(k,k);
+  for(const[c,q]of PAPER){g.fillStyle=g.strokeStyle=c;g.lineWidth=.5;const o=new Path2D(q);g.fill(o);g.stroke(o)}
+  g.restore()}
 }
 // Roof damage follows the messages: one bare patch at 47, two at 64, more at 74, a hole at 111, much of the right side gone at 130. The left stays: it holds the pole.
 function roof(F,S,w){
@@ -170,8 +232,6 @@ function dogNote(g,F,O,w){
 function tree(g,S,O,w,ph){
  // leaves rustle from 4 mph, the tree sways from 19, and falls at 55
  const fall=cl(w-54),a=fall*1.5+(1-fall)*(cl(w/60)*.35+Math.sin(ph*2)*(.02*cl((w-8)/8)+.12*cl((w-17)/2)));
- // at 96 a second one is down in front of the house
- if(w>=96){g.save();g.translate(446,398);g.rotate(1.5);S('#75482c',3,'M-2 0 l-9 -9 M-2 0 l-12 -1 M-2 0 l-8 6');S('#8a5a34',6,'M0 0 V-34');O('#3c8f4b',-9,-42,11);O('#3c8f4b',9,-42,11);O('#4ba65b',0,-52,13);g.restore()}
  g.save();g.translate(318,377);
  if(fall>.5)S('#75482c',3,'M-2 0 l-9 -9 M-2 0 l-12 -1 M-2 0 l-8 6');
  g.rotate(a);S('#8a5a34',6,'M0 0 V-34');S('#8a5a34',3,'M0 -20 L9 -32');
@@ -374,7 +434,7 @@ function render() {
   const slider = $('try');
   slider.value = Math.min(160, r);
   slider.setAttribute('aria-valuetext', `${speed(v)}, ${names[level(r)][1]}`);
-  $('live').setAttribute('aria-label', `Koi windsock on a pole by a house, in ${speed(v)} wind. ${words} ${dogWords(r)}${catWords(r)}`);
+  $('live').setAttribute('aria-label', `Koi windsock on a pole by a house, in ${speed(v)} wind. ${words} ${dogWords(r)}${catWords(r)}${r < 13 ? ' A river otter fishes from a small boat.' : ''}`);
   target = v;
   if (!moving()) { w = target; paint(); }
 }

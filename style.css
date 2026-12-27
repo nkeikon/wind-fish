@@ -223,3 +223,17 @@ input[aria-invalid=true], select[aria-invalid=true] { border-color: var(--err); 
 .bars .mine .fill { background: var(--mine); }
 .bars .old .fill { opacity: .45; }
 .bars .old .nm { color: var(--soft); }
+
+/* ---------- Sources and limits page ---------- */
+.doc { max-width: 720px; margin: 0 auto; padding: 20px 20px 48px; line-height: 1.55; }
+.doc h1 { font-size: 32px; margin: 12px 0; }
+.doc h2 { font-size: 22px; margin: 32px 0 8px; }
+.doc p, .doc ul { margin: 0 0 12px; }
+.doc ul { padding-left: 22px; }
+.doc li { margin-bottom: 8px; }
+.doc a { color: var(--bar); }
+.doc .lead { font-size: 18px; padding: 14px 16px; border-radius: 12px; background: var(--pick); }
+.doc .docback { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-weight: 700; }
+.doc table { width: 100%; border-collapse: collapse; margin: 16px 0 8px; font-size: 15px; line-height: 1.4; }
+.doc th, .doc td { text-align: left; vertical-align: top; padding: 8px 10px 8px 0; border-bottom: 1px solid var(--line); }
+.doc tbody th { white-space: nowrap; }
