@@ -435,7 +435,7 @@ function render() {
   slider.value = Math.min(160, r);
   slider.setAttribute('aria-valuetext', `${speed(v)}, ${names[level(r)][1]}`);
   $('live').setAttribute('aria-label', `Koi windsock on a pole by a house, in ${speed(v)} wind. ${words} ${dogWords(r)}${catWords(r)}${r < 13 ? ' A river otter fishes from a small boat.' : ''}`);
-  target = v;
+  target = r;               // the same rounded mph as the words, so the picture always matches them
   if (!moving()) { w = target; paint(); }
 }
 
@@ -1511,7 +1511,9 @@ addEventListener('online', () => {
 function tick(t) {
   const dt = Math.min(0.05, (t - last) / 1000 || 0); last = t;
   if (moving()) {
-    w += (target - w) * Math.min(1, dt * 3); ph += dt * (0.5 + Math.min(w, 110) * 0.1); paint();
+    w += (target - w) * Math.min(1, dt * 3);
+    if (Math.abs(target - w) < 0.01) w = target;     // land exactly on it, or effects that start at this speed never do
+    ph += dt * (0.5 + Math.min(w, 110) * 0.1); paint();
     if (stripWind()) { const bt = bTarget(); bw += (bt - bw) * Math.min(1, dt * 3); bph += dt * (0.5 + Math.min(bw, 110) * 0.1); paintByron(); }
     sockT += dt;
     STATIONS.forEach(s => { const e = entries[s.id]; if (e && e.mph > 0) drawSock(s.id); });
