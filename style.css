@@ -235,6 +235,12 @@ input[aria-invalid=true], select[aria-invalid=true] { border-color: var(--err); 
 .doc table { width: 100%; border-collapse: collapse; margin: 16px 0 8px; font-size: 15px; line-height: 1.4; }
 .doc th, .doc td { text-align: left; vertical-align: top; padding: 8px 10px 8px 0; border-bottom: 1px solid var(--line); }
 .doc tbody th { white-space: nowrap; }
+.eggyposes { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 0 0 16px; }
+.eggyposes figure { margin: 0; }
+.eggyposes svg { display: block; width: 100%; border-radius: 12px; }
+.eggyphoto { max-width: 420px; margin: 0 auto 20px; }
+.eggyphoto img { display: block; width: 100%; height: auto; border-radius: 12px; }
+.eggyphoto figcaption, .eggyposes figcaption { margin-top: 8px; font-size: 15px; text-align: center; }
 
 /* ---------- First-visit help: a hand, a city hint and a name card ---------- */
 .hand { position: absolute; left: 0; top: 0; z-index: 20; width: 58px; height: 66px; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .35s, visibility .35s; filter: drop-shadow(0 2px 3px rgba(0,0,0,.35)); }
@@ -264,4 +270,5 @@ input[aria-invalid=true], select[aria-invalid=true] { border-color: var(--err); 
 @keyframes newname { 30% { transform: scale(1.14); color: #c93f17; } }
 #showme { margin: 0 20px 22px; }
 .copy { margin: 0 20px 22px; }
+.copy a { display: inline-flex; align-items: center; min-height: 44px; }
 #try { scroll-margin-bottom: 40px; }
