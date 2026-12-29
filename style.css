@@ -76,12 +76,14 @@ button.plain { border: 2px solid var(--fieldline); background: var(--field); col
 #stop { position: absolute; right: 16px; bottom: 16px; border-color: #12293d; background: #fff; color: #12293d; }
 
 .ctl { background: var(--sun); padding: 12px 20px 14px; }
-.ctl-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+/* "Back to my wind" shares a row with "Send a picture", so nothing moves when it appears */
+.ctl-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; }
 .ctl label { font-weight: 700; }
 .ctl input { display: block; width: 100%; height: 44px; margin: 0; accent-color: var(--go); }
-#back { min-height: 44px; padding: 4px 12px; }
+#back { padding: 2px 12px; line-height: 1.1; }
 #send, #sendmap { display: inline-flex; align-items: center; gap: 8px; }
-#send { margin-top: 6px; }
+#send { flex: none; }
+@media (max-width: 389px), (min-width: 700px) and (max-width: 840px) { .ctl-row button { padding: 2px 8px; font-size: 15px; } .ctl-row #send { gap: 5px; } }
 #send svg, #sendmap svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 #send[aria-busy=true], #sendmap[aria-busy=true] { opacity: .6; }
 #advice:not(:empty) { margin-top: 10px; }
