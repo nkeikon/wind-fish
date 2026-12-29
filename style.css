@@ -80,6 +80,22 @@ button.plain { border: 2px solid var(--fieldline); background: var(--field); col
 .ctl label { font-weight: 700; }
 .ctl input { display: block; width: 100%; height: 44px; margin: 0; accent-color: var(--go); }
 #back { min-height: 44px; padding: 4px 12px; }
+#send, #sendmap { display: inline-flex; align-items: center; gap: 8px; }
+#send { margin-top: 6px; }
+#send svg, #sendmap svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+#send[aria-busy=true], #sendmap[aria-busy=true] { opacity: .6; }
+#advice:not(:empty) { margin-top: 10px; }
+
+/* The picture to send, on laptops */
+#sendbox { width: min(420px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 14px 18px 18px; border: 0; border-radius: 16px; background: var(--bg); color: var(--ink); box-shadow: 0 8px 40px rgba(0,0,0,.4); }
+#sendbox::backdrop { background: rgba(8,22,34,.6); }
+.sendtop { display: flex; align-items: center; justify-content: space-between; }
+.sendtop h2 { font-size: 22px; }
+#sendx { width: 44px; margin-right: -10px; padding: 0; border: 0; background: none; font-size: 26px; line-height: 1; }
+#sendpic { display: block; max-width: 100%; max-height: calc(100dvh - 230px); margin: 6px auto 14px; border-radius: 10px; }
+.sendrow { display: flex; flex-wrap: wrap; gap: 10px; }
+.sendrow button { flex: 1 1 140px; }
+#sendmsg { min-height: 24px; margin-top: 10px; font-weight: 700; }
 
 .my { padding: 18px 20px 22px; display: flex; flex-direction: column; gap: 12px; }
 .my h2, .compare h2 { font-size: 24px; }
@@ -143,10 +159,12 @@ input[aria-invalid=true], select[aria-invalid=true] { border-color: var(--err); 
 .mapmsg { position: absolute; left: 14px; right: 74px; top: 84px; max-width: 300px; padding: 8px 12px; border-radius: 10px; background: #fff; font-weight: 700; font-size: 15px; }
 .mapfail { position: absolute; inset: 80px 14px 14px; padding: 14px; border-radius: 10px; background: #fff; overflow: auto; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
 .mapfail button { border-color: #12293d; background: #fff; color: #12293d; }
-/* keep the map credits clear of "See all cities" */
+/* keep the map credits clear of the buttons at the left */
 .mapbox .maplibregl-ctrl-bottom-right { left: 160px; display: flex; justify-content: flex-end; }
 .mapbox .maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib { float: none; max-width: 100%; margin: 0; font-size: 11px; white-space: normal; }
 .mapbox .maplibregl-ctrl-attrib a { color: #12293d; }
+
+#cities { bottom: 66px; }          /* above "Send map" */
 
 /* Map markers: a 0-size box sitting on the city's point */
 .st { position: absolute; width: 0; height: 0; }

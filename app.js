@@ -1038,16 +1038,18 @@ function sockBox(r, p) {
 function placeLabels() {
   const mb = $('mapbox').getBoundingClientRect(), W = mb.width, H = mb.height;
   const rel = el => { const r = el.getBoundingClientRect(); return { x: r.left - mb.left, y: r.top - mb.top, w: r.width, h: r.height }; };
-  const ui = ['.mtitle', '.seg', '.zoom', '.cities', '.maplibregl-ctrl-attrib', '#mapmsg']
+  const ui = ['.mtitle', '.seg', '.zoom', '#cities', '#sendmap', '.maplibregl-ctrl-attrib', '#mapmsg']
     .map(q => $('mapbox').querySelector(q)).filter(el => el && el.offsetParent).map(rel);
   // The point's own place on screen: a city can sit on the next copy of the world.
   const spot = m => { const r = m.hit.getBoundingClientRect(); return { x: r.left + r.width / 2 - mb.left, y: r.top + r.height / 2 - mb.top }; };
   const list = mapCities().filter(c => towns.has(c.id)).map(c => ({ m: towns.get(c.id).m, r: okWind(c) ? c : null, left: c.from > 180 && c.from < 360 }));
-  list.forEach(o => { o.p = spot(o.m); });
-  const socks = list.map(o => sockBox(o.r, o.p));
-  const placed = [];
-  list.forEach(({ m, p, left }) => {
-    const w = m.lab.offsetWidth, h = m.lab.offsetHeight;
+  list.forEach(o => { o.p = spot(o.m); o.w = o.m.lab.offsetWidth; o.h = o.m.lab.offsetHeight; });
+  findSpots(list, ui, W, H).forEach((best, i) => { const el = list[i].m.el; if (el.dataset.pos !== best.pos) el.dataset.pos = best.pos; });
+}
+// list: { p: its point, w and h: the label's size, r: like paintSock, left: try the left side first }. ui: boxes to stay clear of.
+function findSpots(list, ui, W, H) {
+  const socks = list.map(o => sockBox(o.r, o.p)), placed = [];
+  return list.map(({ p, w, h, left }) => {
     let best = null;
     (left ? SPOTS_L : SPOTS_R).forEach((pos, i) => {
       const r = { x: pos[0] === 'r' ? p.x + 14 : p.x - 14 - w, y: pos[1] === 'u' ? p.y - h - 14 : pos[1] === 'd' ? p.y + 14 : p.y - h / 2, w, h };
@@ -1058,8 +1060,8 @@ function placeLabels() {
       score += (w * h - overlap(r, { x: 0, y: 0, w: W, h: H })) * 2;   // off the map edge
       if (!best || score < best.score) best = { pos, score, r };
     });
-    if (m.el.dataset.pos !== best.pos) m.el.dataset.pos = best.pos;
     placed.push(best.r);
+    return best;
   });
 }
 
@@ -1084,7 +1086,8 @@ async function startMap() {
   if (map.keyboard && map.keyboard.disableRotation) map.keyboard.disableRotation();
   map.on('move', schedulePlace);
   map.on('idle', schedulePlace);
-  map.on('resize', () => { if (!away) worldView(); schedulePlace(); });
+  map.on('resize', () => { if (snapping) return; if (!away) worldView(); schedulePlace(); });
+  map.on('load', () => { $('sendmap').hidden = false; });
   if (document.fonts) document.fonts.ready.then(schedulePlace);
   map.on('error', () => { if (!navigator.onLine) showMapMsg("No internet right now. The map may stay blank until you're back online."); });
   if (away) showCities(cities.length > 1 ? 'all' : 'near'); else drawTowns();
@@ -1267,6 +1270,167 @@ function renderBars() {
   $('clearcities').hidden = !(away && cities.length > 1);      // one city has its own ×
   $('cmpnote').textContent = away ? 'Look up another city to add it here.' : 'Look up your city to see its wind on the map.';
 }
+
+/* ===== Send a picture =====
+   Draws what the fish is doing right now as one picture, on this device. Phones open their share menu;
+   laptops get a box to copy or save it. The name in the title stays out of it: that never leaves the device. */
+const SITE = 'nkeikon.github.io/wind-fish';
+const dayTime = t => new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ', ' + new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+const title = px => `600 ${px}px Fredoka, system-ui, sans-serif`, text = (px, b = 700) => `${b} ${px}px Nunito, system-ui, sans-serif`;
+async function pictureFonts() {
+  try { await Promise.all(['600 60px Fredoka', '700 36px Nunito', '400 36px Nunito'].map(f => document.fonts.load(f))); } catch (e) { /* use the device's own letters */ }
+}
+const put = (g, s, x, y, font, color) => { g.font = font; g.fillStyle = color; g.fillText(s, x, y); };
+// The blue part at the bottom of every picture, 210 high.
+function pictureFoot(g, W, y, line) {
+  g.fillStyle = '#0a4a70'; g.fillRect(0, y, W, 210);
+  put(g, 'What’s your wind?', 48, y + 78, title(52), '#fff');
+  put(g, line, 48, y + 132, text(36, 400), '#d5e6f0');
+  put(g, SITE, 48, y + 177, text(28), '#ffd23f');
+}
+const toPng = can => new Promise((ok, no) => can.toBlob(b => (b ? ok(b) : no(new Error('no picture'))), 'image/png'));
+function pictureWords() {
+  const c = play == null ? myCity() : null, v = play != null ? play : my ? my.mph : EXAMPLE_MPH, r = Math.round(v);
+  const looked = play == null && my && my.how === 'city', at = c ? c.t : my ? my.t : Date.now();
+  const day = dayTime(at);
+  return { v, r, words: windWords(r), place: c ? c.name : '',
+    top: c ? 'Wind in' : play != null ? 'Simulated wind' : !my ? 'Demo wind' : looked ? 'Estimated wind' : my.how === 'seen' ? 'What I saw' : my.how === 'spins' ? 'My wind, about' : 'My wind',
+    foot: looked ? 'Estimate from Open-Meteo.com, ' + day : play != null || !my ? 'Just for fun, not a weather report' : day };
+}
+async function makePicture(p) {
+  await pictureFonts();
+  const W = 1080, S = 1080, H = 1290, ROOM = 480;        // S: the scene's height; ROOM: the space left of the pole
+  const can = document.createElement('canvas'); can.width = W; can.height = H;
+  const g = can.getContext('2d');
+  // The animals and the paper remember where they are. Put them back, so the page doesn't jump.
+  const movers = [boat, trash, pup, egg], before = movers.map(o => ({ ...o }));
+  g.save(); g.beginPath(); g.rect(0, 0, W, S); g.clip(); scene(g, W, S, p.r, ph); g.restore();
+  movers.forEach((o, i) => Object.assign(o, before[i]));
+
+  const wide = (s, font) => { g.font = font; return g.measureText(s).width; };
+  const wrap = (s, font) => s.split(' ').reduce((lines, word) => {
+    const longer = lines[lines.length - 1] + ' ' + word;
+    if (lines[0] && wide(longer, font) <= ROOM) lines[lines.length - 1] = longer; else if (lines[0]) lines.push(word); else lines[0] = word;
+    return lines;
+  }, ['']);
+  const ink = p.r >= 55 ? '#fff' : '#0d2536';
+  let y = 88;
+  put(g, p.top, 48, y, title(44), ink);
+  if (p.place) {
+    let px = 64, lines = [p.place];
+    if (wide(p.place, title(48)) > ROOM) { px = 48; lines = wrap(p.place, title(px)); }     // long names go on two lines
+    while (px > 20 && lines.some(l => wide(l, title(px)) > ROOM)) px -= 2;
+    lines.forEach(l => { y += px * 1.02; put(g, l, 48, y, title(px), ink); });
+  }
+  y += 160;
+  const n = String(num(p.v));
+  put(g, n, 44, y, title(170), ink); put(g, unit(), 62 + wide(n, title(170)), y, title(56), ink);
+  y += 14;
+  const [name, ...rest] = p.words.split('. ');
+  [...wrap(name + '.', text(36)), ...wrap(rest.join('. '), text(36))].forEach(l => { y += 46; put(g, l, 48, y, text(36), ink); });
+
+  pictureFoot(g, W, S, p.foot);
+  return toPng(can);
+}
+
+/* The map as a picture: the same place and zoom as on the screen, with the windsocks, the labels and the map's credits. */
+let snapping = false;         // the map is being redrawn sharper for a picture
+async function mapPicture() {
+  await pictureFonts();
+  if (!map.loaded()) await Promise.race([new Promise(ok => map.once('idle', ok)), new Promise(ok => setTimeout(ok, 2500))]);
+  const box = $('mapbox').getBoundingClientRect(), W = 1080, k = W / box.width, S = Math.round(box.height * k);
+  const can = document.createElement('canvas'); can.width = W; can.height = S + 210;
+  const g = can.getContext('2d'), was = map.getPixelRatio();
+  // Draw it sharper, copy it, and put it back, all before the screen shows anything.
+  snapping = true;
+  try { map.setPixelRatio(k); map.redraw(); g.drawImage(map.getCanvas(), 0, 0, W, S); } finally { map.setPixelRatio(was); map.redraw(); snapping = false; }
+
+  // u: picture pixels for one screen pixel in the labels. On wide maps they are drawn bigger, so they can be read on a phone.
+  const u = Math.max(k, 2.4), MW = W / u, MH = S / u, size = away ? 1 : WORLD_SOCK;
+  const wide = (s, font) => { g.font = font; return g.measureText(s).width; };
+  const list = mapCities().filter(c => towns.has(c.id) && okWind(c)).map(c => {
+    const m = towns.get(c.id).m, r = m.hit.getBoundingClientRect(), line = away ? 'about ' + speed(c.mph) + (c.from != null ? ` from ${compass(c.from)}` : '') : speed(c.mph);
+    return { c, m, r: c, name: cityName(c), line, left: c.from > 180 && c.from < 360, h: 42, w: 16 + Math.max(wide(cityName(c), text(14)), wide(line, text(14, 400))),
+      p: { x: (r.left + r.width / 2 - box.left) * k / u, y: (r.top + r.height / 2 - box.top) * k / u } };
+  }).filter(o => o.p.x > 0 && o.p.x < MW && o.p.y > 0 && o.p.y < MH);
+  const head = !away ? 'Wind around the world' : list.length === 1 ? 'Wind in ' + list[0].c.name : 'Wind in my cities';
+  let px = 20; while (px > 12 && wide(head, title(px)) > MW - 52) px--;
+  const top = { x: 12, y: 12, w: wide(head, title(px)) + 24, h: 38 };
+  const card = (b, r) => { g.save(); g.shadowColor = 'rgba(0,0,0,.28)'; g.shadowBlur = 4 * u; g.shadowOffsetY = u; g.fillStyle = '#fff'; g.beginPath(); if (g.roundRect) g.roundRect(b.x, b.y, b.w, b.h, r); else g.rect(b.x, b.y, b.w, b.h); g.fill(); g.restore(); };
+  const credit = $('bSat').getAttribute('aria-pressed') === 'true' ? SATELLITE.sources.usgs.attribution
+    : 'OpenFreeMap © OpenMapTiles Data from OpenStreetMap, openstreetmap.org/copyright';
+  const cw = wide(credit, text(20, 400)) + 20, low = { x: (W - cw) / u, y: (S - 34) / u, w: cw / u, h: 34 / u };
+  const spots = findSpots(list, [top, low], MW, MH);
+  g.save(); g.beginPath(); g.rect(0, 0, W, S); g.clip(); g.scale(u, u);
+  list.forEach(({ c, m, p }) => {
+    const sh = sockShape(c.mph, c.from, m.phase + sockT, SOCK_ON);
+    g.save(); g.translate(p.x, p.y); g.scale(size, size);
+    sh.bands.forEach((d, i) => { g.fillStyle = i % 2 ? SOCK_ON.b : SOCK_ON.a; g.fill(new Path2D(d)); });
+    g.lineJoin = 'round'; g.lineWidth = 1.5; g.strokeStyle = SOCK_ON.edge; g.stroke(new Path2D(sh.edge));
+    g.beginPath(); g.arc(0, 0, 5, 0, 7); g.fillStyle = '#fff'; g.fill(); g.lineWidth = 3; g.strokeStyle = '#12293d'; g.stroke();
+    g.restore();
+  });
+  list.forEach((o, i) => {
+    const b = spots[i].r; card(b, 7);
+    put(g, o.name, b.x + 8, b.y + 18, text(14), '#12293d'); put(g, o.line, b.x + 8, b.y + 35, text(14, 400), '#12293d');
+  });
+  card(top, 10); put(g, head, top.x + 12, top.y + 26, title(px), '#12293d');
+  g.restore();
+  g.fillStyle = 'rgba(255,255,255,.8)'; g.fillRect(W - cw, S - 34, cw, 34);
+  put(g, credit, W - cw + 10, S - 10, text(20, 400), '#12293d');
+  pictureFoot(g, W, S, list.length ? `Estimate${list.length > 1 ? 's' : ''} from Open-Meteo.com, ${dayTime(Math.min(...list.map(o => o.c.t)))}` : 'Wind from Open-Meteo.com');
+  return { blob: await toPng(can), alt: `${head}. ${list.map(o => `${o.name}: ${o.line}.`).join(' ')}`.trim() };
+}
+
+let sending = null;           // { file, url } while the box is open
+// make: gives { file, alt, kind }
+async function send(b, make) {
+  if (b.getAttribute('aria-busy') === 'true') return;
+  b.setAttribute('aria-busy', 'true');
+  try {
+    const { file, alt, kind } = await make(), pack = { files: [file], text: `What’s your wind? https://${SITE}/` };
+    if (coarse && navigator.canShare && navigator.canShare(pack)) {
+      try { await navigator.share(pack); count('Send picture', { wind: kind, by: 'share menu' }); return; }
+      catch (e) { if (e.name === 'AbortError') return; }                // they closed the menu; anything else: use the box
+    }
+    openSendBox(file, alt, kind);
+  } catch (e) { /* no picture: leave the page as it is */ } finally { b.removeAttribute('aria-busy'); }
+}
+const png = (blob, name) => new File([blob], name + '.png', { type: 'image/png' });
+$('send').addEventListener('click', () => send($('send'), async () => {
+  const p = pictureWords();
+  return { file: png(await makePicture(p), p.place ? 'wind-in-' + plain(p.place).replace(/[^a-z0-9]+/g, '-') : 'wind-fish'),
+    alt: `${p.top} ${p.place ? p.place + ': ' : ''}${speed(p.v)}. ${p.words}`, kind: p.place ? 'city' : play != null ? 'slider' : my ? 'own' : 'demo' };
+}));
+$('sendmap').addEventListener('click', () => send($('sendmap'), async () => {
+  const { blob, alt } = await mapPicture();
+  return { file: png(blob, 'wind-map'), alt, kind: away ? 'my cities map' : 'world map' };
+}));
+function openSendBox(file, alt, kind) {
+  sending = { file, kind, url: URL.createObjectURL(file) };
+  $('sendpic').src = sending.url; $('sendpic').alt = alt;
+  $('sendcopy').hidden = !(navigator.clipboard && navigator.clipboard.write && window.ClipboardItem);
+  $('sendmsg').textContent = coarse ? 'You can also press and hold the picture.' : '';
+  $('sendbox').showModal();
+}
+$('sendcopy').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': sending.file })]);
+    $('sendmsg').textContent = 'Copied! Now paste it into an email or a message.';
+    count('Send picture', { wind: sending.kind, by: 'copy' });
+  } catch (e) { $('sendmsg').textContent = "Couldn't copy it here. Try Save picture."; }
+});
+$('sendsave').addEventListener('click', () => {
+  const a = document.createElement('a'); a.href = sending.url; a.download = sending.file.name; a.click();
+  $('sendmsg').textContent = 'Saved! Look in your downloads, then attach it to an email or a message.';
+  count('Send picture', { wind: sending.kind, by: 'save' });
+});
+$('sendx').addEventListener('click', () => $('sendbox').close());
+$('sendbox').addEventListener('click', e => {          // a tap outside the box
+  const r = $('sendbox').getBoundingClientRect();
+  if (e.target === $('sendbox') && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) $('sendbox').close();
+});
+$('sendbox').addEventListener('close', () => { const old = sending; sending = null; if (old) setTimeout(() => URL.revokeObjectURL(old.url), 10000); });
 
 /* ===== Online / offline ===== */
 addEventListener('offline', () => {

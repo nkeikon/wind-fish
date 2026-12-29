@@ -21,8 +21,8 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600&family=Nunito:wght@400;700&display=swap">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@6.21.0/dist/maplibre-gl.css">
 <!-- Raise both v numbers whenever style.css or app.js changes, so browsers never mix old and new files. -->
-<link rel="stylesheet" href="style.css?v=12">
-<script src="app.js?v=14" defer></script>
+<link rel="stylesheet" href="style.css?v=14">
+<script src="app.js?v=18" defer></script>
 <script>
 // Visitor counts (Umami). The page title can hold a child's saved name, so always send the plain title instead.
 function cleanVisit(type, payload) { return { ...payload, title: 'Backyard wind fish' }; }
@@ -60,6 +60,7 @@ function cleanVisit(type, payload) { return { ...payload, title: 'Backyard wind 
       <button id="back" type="button" hidden>Back to my wind</button>
     </div>
     <input type="range" id="try" min="0" max="160" step="1" value="7">
+    <button type="button" id="send"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 15V3M7.5 7.5 12 3l4.5 4.5M5 12v8h14v-8"/></svg>Send a picture</button>
     <p class="safe" id="advice" aria-live="polite"></p>
   </div>
 
@@ -140,6 +141,7 @@ function cleanVisit(type, payload) { return { ...payload, title: 'Backyard wind 
       <button type="button" id="zout" aria-label="Zoom out">−</button>
     </div>
     <button type="button" class="cities" id="cities" hidden>See all cities</button>
+    <button type="button" class="cities" id="sendmap" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 15V3M7.5 7.5 12 3l4.5 4.5M5 12v8h14v-8"/></svg>Send map</button>
     <p class="mapmsg" id="mapmsg" role="status" hidden></p>
     <div class="mapfail" id="mapfail" hidden>
       <p><b>The map couldn't load.</b> Check the internet, then try again.</p>
@@ -165,6 +167,16 @@ function cleanVisit(type, payload) { return { ...payload, title: 'Backyard wind 
 </section>
 
 </main>
+<!-- Laptops, and phones that can't open their share menu with a picture -->
+<dialog id="sendbox" aria-labelledby="send-h">
+  <div class="sendtop"><h2 id="send-h">Send this picture</h2><button type="button" id="sendx" aria-label="Close">×</button></div>
+  <img id="sendpic" alt="">
+  <div class="sendrow">
+    <button type="button" class="go" id="sendcopy">Copy picture</button>
+    <button type="button" class="plain" id="sendsave">Save picture</button>
+  </div>
+  <p id="sendmsg" aria-live="polite"></p>
+</dialog>
 <!-- First-visit help: the hand that slides the wind, and a button for when the city box is off the screen -->
 <svg class="hand" id="hand" viewBox="0 0 58 66" aria-hidden="true"><path d="M19 6c0-6 9-6 9 0v20c1-4 8-4 8.5 1 2-4 8-3 8 2 2-3 7.5-2 7.5 3v12c0 11-6 19-17 19-9 0-13-4-17-11L8 37c-3-5 4-9 7.5-5l3.5 4z" fill="#fff" stroke="#12293d" stroke-width="3" stroke-linejoin="round"/><path d="M28 26v9M36.5 28v8M44.5 30v7" fill="none" stroke="#12293d" stroke-width="2.5" stroke-linecap="round"/></svg>
 <button type="button" class="bub tocity" id="tocity" hidden>Now try your city! <span aria-hidden="true">↓</span></button>
