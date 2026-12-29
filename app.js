@@ -1,3 +1,4 @@
+/* © 2026 nkeikon. All rights reserved. Made with help from Claude. */
 /* Backyard wind fish. Plain JavaScript, no build step. */
 'use strict';
 
