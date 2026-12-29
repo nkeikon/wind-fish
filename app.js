@@ -2,25 +2,18 @@
 /* Backyard wind fish. Plain JavaScript, no build step. */
 'use strict';
 
-/* ===== Stations: to add one, add one line here. =====
-   start: 'sock' shows a gray windsock until it has a reading, 'dot' shows a dot.
-   side:  'left' puts the label on the left of the point (otherwise it goes right). */
-const STATIONS = [
-  { id: 'KCABETHE22', name: 'Station 22',       lat: 38.017, lon: -121.629, start: 'sock' },
-  { id: 'KCABETHE36', name: 'Station 36',       lat: 38.013, lon: -121.634, start: 'sock', side: 'left' },
-  { id: 'KCABETHE38', name: 'North Willow',     lat: 38.041, lon: -121.631, start: 'dot' },
-  { id: 'KCABETHE35', name: 'Piper Rd',         lat: 38.030, lon: -121.622, start: 'dot' },
-  { id: 'KCAOAKLE78', name: 'Sandmound',        lat: 37.997, lon: -121.625, start: 'dot' },
-  { id: 'KCAOAKLE96', name: 'Hotel California', lat: 37.988, lon: -121.632, start: 'dot' },
+/* ===== The cities on the opening map: to change one, change its line here. =====
+   Keep them spread out, and between New York and Sydney, so they all fit on a phone. */
+const WORLD = [
+  { id: 'tokyo',     name: 'Tokyo',     lat: 35.69,  lon: 139.69 },
+  { id: 'newyork',   name: 'New York',  lat: 40.71,  lon: -74.01 },
+  { id: 'saopaulo',  name: 'São Paulo', lat: -23.55, lon: -46.64 },
+  { id: 'nairobi',   name: 'Nairobi',   lat: -1.28,  lon: 36.82 },
+  { id: 'reykjavik', name: 'Reykjavik', lat: 64.14,  lon: -21.94 },
+  { id: 'sydney',    name: 'Sydney',    lat: -33.87, lon: 151.21 },
 ];
-const STATION_PAGE = 'https://www.wunderground.com/dashboard/pws/';
 
 /* ===== Settings ===== */
-// The last few readings, newest first. ("/latest" sometimes sends a blank copy of a
-// reading that the list has in full, so the page reads the list instead.)
-const BYRON_URL = 'https://api.weather.gov/stations/KC83/observations?limit=6';
-const BYRON_EVERY = 5 * 60 * 1000;
-const BYRON_SPOT = { name: 'Byron Airport', lat: 37.8276, lon: -121.6244 };   // from api.weather.gov/stations/KC83
 const MAPLIBRE = 'https://cdn.jsdelivr.net/npm/maplibre-gl@6.21.0/dist/maplibre-gl.mjs';
 const STREET = 'https://tiles.openfreemap.org/styles/liberty';
 const SATELLITE = {
@@ -33,7 +26,7 @@ const SATELLITE = {
   layers: [{ id: 'usgs', type: 'raster', source: 'usgs' }],
 };
 const EXAMPLE_MPH = 7;
-const OPEN_ZOOM_IN = 2;     // open this many zoom levels closer than "all six stations fit"
+const WORLD_SOCK = 0.6;     // windsocks are smaller on the world map, same as in style.css
 const OLD_MS = 2 * 60 * 60 * 1000;
 // Finds a city and its wind, anywhere in the world. Free for sites that don't earn money; the page must name it.
 const CITY_URL = 'https://geocoding-api.open-meteo.com/v1/search?count=20&language=en&format=json&name=';
@@ -273,7 +266,6 @@ function eggy(g,w,ph){
   E(C,0,-9.6,11,4.9);E(C,11,-15,5.4,5);P('M6.4 -16.5L6.6 -23L11 -19.4zM11 -19.4L15 -22.8L15.8 -16.4z');
   E('#ffd23f',13.2,-15.4,1.2,1.5);E(C,13.5,-15.4,.45,1.1);
  }else{
-  // The same sitting cat as on the "Eggy's Island" label
   g.scale(.86,.86);g.translate(-16,-29.5);
   L(C,3,'M22.5 27c6 0 7.5-6.5 3.5-10');E(C,16,22.5,8,7);P('M10.6 9.5L10.8 2.6L15 7.2zM21.4 9.5L21.2 2.6L17 7.2z');E(C,16,12.2,6.6,6.6);
   for(const x of[13.4,18.6]){E('#ffd23f',x,12,1.5,1.9);E(C,x,12,.5,1.4)}
@@ -335,7 +327,6 @@ const catWords = r => r < 1 ? ' Eggy the black cat sleeps by the palm tree.' : r
 const $ = id => document.getElementById(id);
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 const POINTS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
-const byId = Object.fromEntries(STATIONS.map(s => [s.id, s]));
 const level = v => names.findIndex(n => v < n[0]);
 const windWords = v => { const i = level(v); return names[i][1] + '. ' + phrases[i]; };
 const isOld = t => Date.now() - t > OLD_MS;
@@ -393,20 +384,18 @@ const okCity = c => !!c && ['id', 'name', 'label', 'area'].every(k => typeof c[k
 const cities = (Array.isArray(store.get('cities')) ? store.get('cities') : []).filter(okCity).slice(-MAX_CITIES);
 const saveCities = () => store.set('cities', cities);
 const myCity = () => (my && my.how === 'city' && cities.find(c => c.id === store.get('mine'))) || null;
-const cityName = c => (cities.some(o => o !== c && o.name === c.name) ? c.label : c.name);
+const cityName = c => (cities.includes(c) && cities.some(o => o !== c && o.name === c.name) ? c.label : c.name);
 let near = myCity() || cities[cities.length - 1] || null;      // the city in the blue strip
-let away = !!near && store.get('away') === true;               // the map shows the cities instead of the island
-const entries = {};
+let away = !!near;          // the map shows their own cities once they look one up, and the world until then
+let pick = WORLD[0];        // the world city in the blue strip
+const okWind = c => !!c && okMph(c.mph) && Number.isFinite(c.t);
 {
-  const saved = store.get('stations') || {};
-  for (const s of STATIONS) {
-    const e = saved[s.id];
-    if (e && okMph(e.mph) && Number.isFinite(e.t) && (e.dir == null || (Number.isInteger(e.dir) && e.dir >= 0 && e.dir < 16))) {
-      entries[s.id] = { mph: e.mph, dir: e.dir == null ? null : e.dir, t: e.t };
-    }
-  }
+  const saved = store.get('world') || {};
+  WORLD.forEach(c => { const o = saved[c.id]; if (okWind(o)) Object.assign(c, { mph: o.mph, gust: okMph(o.gust) ? o.gust : null, from: Number.isFinite(o.from) ? o.from : null, t: o.t }); });
 }
-const saveEntries = () => store.set('stations', entries);
+const mapCities = () => (away ? cities : WORLD);
+const stripCity = () => (away ? near : pick);
+const stripWind = () => { const c = stripCity(); return okWind(c) ? c : null; };
 
 /* ===== The fish scene ===== */
 let play = null;          // slider value while "just trying it out"
@@ -451,9 +440,9 @@ $('back').addEventListener('click', () => { play = null; render(); $('try').focu
 $('stop').addEventListener('click', () => {
   running = !running;
   $('stop').textContent = running ? 'Pause' : 'Play';
-  if (!running) { w = target; paint(); drawAllSocks(); paintByron(); }
+  if (!running) { w = target; paint(); drawAllSocks(); paintStrip(); }
 });
-const motionPref = () => { $('stop').hidden = reduce.matches; if (reduce.matches) { w = target; paint(); bw = bTarget(); paintByron(); drawAllSocks(); } };
+const motionPref = () => { $('stop').hidden = reduce.matches; if (reduce.matches) { w = target; paint(); bw = bTarget(); paintStrip(); drawAllSocks(); } };
 reduce.addEventListener ? reduce.addEventListener('change', motionPref) : reduce.addListener(motionPref);
 
 /* ===== "My wind" form ===== */
@@ -463,7 +452,6 @@ const FIELDS = {
   cm:     { el: 'inches', min: 2.5, max: 61, empty: 'Type how far it is from the middle to a cup, in centimeters.', bad: 'Middle to cup should be a number of centimeters from 3 to 60, like 10.' },
   mph:    { el: 'mymph',  min: 0, max: 200,  empty: 'Type the wind speed in mph.', bad: 'The wind speed should be a number from 0 to 200 mph, like 12.' },
   kmh:    { el: 'mymph',  min: 0, max: 321,  empty: 'Type the wind speed in km/h.', bad: 'The wind speed should be a number from 0 to 321 km/h, like 20.' },
-  emph:   { el: 'emph',   min: 0, max: 200,  empty: 'Type the wind speed in mph.', bad: 'The wind speed should be a number from 0 to 200 mph, like 12.' },
 };
 function readField(f) {
   const el = $(f.el), s = el.value.trim().replace(',', '.');
@@ -665,12 +653,30 @@ async function refreshCities() {
     saveCities();
     const c = myCity();
     if (c) { my = { ...my, mph: c.mph, t: c.t }; store.set('my', my); render(); showMine(); }
-    if (away) showByron();
+    if (away) showStrip();
     renderBars();
   } catch (e) { /* keep the last wind; it fades when it gets old */ }
   refreshing = false;
 }
 document.addEventListener('visibilitychange', refreshCities);
+
+// The wind in the world cities, all in one request. Remembered, so opening the page again soon doesn't ask again.
+let worldBusy = false, worldError = '';
+async function loadWorld() {
+  if (worldBusy || away || document.visibilityState !== 'visible' || WORLD.every(c => okWind(c) && Date.now() - c.t < CITY_EVERY)) return;
+  worldBusy = true; worldError = '';
+  showStrip();
+  try {
+    const winds = await getWind(WORLD);
+    if (!winds.some(Boolean)) throw new Error('no wind');
+    WORLD.forEach((c, i) => { if (winds[i]) Object.assign(c, winds[i]); });
+    store.set('world', Object.fromEntries(WORLD.filter(okWind).map(c => [c.id, { mph: c.mph, gust: c.gust, from: c.from, t: c.t }])));
+  } catch (e) { worldError = NO_WIND(); }
+  worldBusy = false;
+  showStrip();
+  renderBars();
+}
+document.addEventListener('visibilitychange', loadWorld);
 
 function clearCities() {
   cities.length = 0;
@@ -678,7 +684,7 @@ function clearCities() {
   saveCities();
   render();
   showMine();
-  backToIsland();
+  backToWorld();
   $('cmp-h').focus({ preventScroll: true });
 }
 $('clearcities').addEventListener('click', clearCities);
@@ -691,7 +697,7 @@ function removeCity(c) {
   if (near === c) near = myCity() || cities[cities.length - 1] || null;
   render();
   showMine();
-  if (!near) backToIsland(); else { drawTowns(); showByron(); renderBars(); }
+  if (!near) backToWorld(); else { drawTowns(); showStrip(); renderBars(); }
   $('cmp-h').focus({ preventScroll: true });
 }
 
@@ -729,9 +735,7 @@ $('unit').addEventListener('click', () => {
   showMine();
   render();
   renderBars();
-  showByron();
-  STATIONS.forEach(s => drawStation(s.id));
-  $('emsg').textContent = '';
+  showStrip();
   count('Switch units', { unit: unit() });
 });
 
@@ -773,7 +777,7 @@ const HINT_MS = 10000, FADE_MS = 500;     // how long the city hint stays, and i
 const HAND_TOP = 90, HAND_MS = 9000;      // how high the hand slides, and how long it takes
 let help = store.get('help');             // what was already shown: { hand, city, name }
 if (!help || typeof help !== 'object') {
-  const known = !!(my || cities.length || store.get('name') || Object.keys(entries).length);   // they already know the page
+  const known = !!(my || cities.length || store.get('name'));   // they already know the page
   help = { hand: known, city: known, name: known };
   if (known) store.set('help', help);
 }
@@ -980,27 +984,13 @@ function sockShape(mph, from, t, look) {
 
 /* ===== The map ===== */
 let ML = null, map = null, sockT = 0;
-const marks = {};
-let sel = null;
 const coarse = matchMedia('(pointer: coarse)').matches;
-const bounds = () => {
-  const la = STATIONS.map(s => s.lat), lo = STATIONS.map(s => s.lon);
-  return [[Math.min(...lo), Math.min(...la)], [Math.max(...lo), Math.max(...la)]];
-};
-// Room around the stations for the map's buttons and the labels. On narrow screens the
-// island sits left of center, because most labels (and readings) stick out to the right.
-const pad = () => {
-  const W = $('map').clientWidth || 400;
-  // Wide maps: the stations sit in the middle, clear of the buttons, so little room is needed above and below.
-  return W >= 600 ? { top: 36, bottom: 36, left: 140, right: 110 }
-    : { top: 84, bottom: 76, left: 140, right: Math.max(110, W - 140 - 60) };
-};
 const SVGNS = 'http://www.w3.org/2000/svg';
 
-function makeMarkerEl(s, onTap = () => tapStation(s.id)) {
+function makeMarkerEl(onTap) {
   const el = document.createElement('div');
   el.className = 'st';
-  el.dataset.pos = s.side === 'left' ? 'l' : 'r';
+  el.dataset.pos = 'r';
   const hit = document.createElement('button');
   hit.type = 'button'; hit.className = 'hit';
   const lab = document.createElement('span'); lab.className = 'lab'; lab.setAttribute('aria-hidden', 'true');
@@ -1018,18 +1008,8 @@ function makeMarkerEl(s, onTap = () => tapStation(s.id)) {
   return { el, hit, lab, g, parts, pt, phase: Math.random() * 6 };
 }
 
-function drawSock(id) {
-  const m = marks[id]; if (!m) return;
-  const s = byId[id], e = entries[id];
-  paintSock(m, e ? { mph: e.mph, from: e.dir == null ? null : e.dir * 22.5 } : null, s.start === 'dot');
-}
-// r = { mph, from } or null. With no reading: a dot if dot is true, else a gray limp windsock.
-function paintSock(m, r, dot) {
-  if (!r && dot) {
-    m.g.style.display = 'none';
-    Object.entries({ r: 7, fill: '#12293d', stroke: '#ffffff', 'stroke-width': 3 }).forEach(([k, v]) => m.pt.setAttribute(k, v));
-    return;
-  }
+// r = { mph, from }, or null for a gray limp windsock.
+function paintSock(m, r) {
   const look = r ? SOCK_ON : SOCK_OFF;
   const sh = r ? sockShape(r.mph, r.from, m.phase + sockT, look) : sockShape(0, null, 0, look);
   m.g.style.display = '';
@@ -1037,33 +1017,7 @@ function paintSock(m, r, dot) {
   m.parts[5].setAttribute('d', sh.edge); m.parts[5].setAttribute('stroke', look.edge);
   Object.entries({ r: 5, fill: '#ffffff', stroke: '#12293d', 'stroke-width': 3 }).forEach(([k, v]) => m.pt.setAttribute(k, v));
 }
-const drawAllSocks = () => { STATIONS.forEach(s => drawSock(s.id)); if (byronMark) paintSock(byronMark, byronReading(), false); cities.forEach(c => { const v = towns.get(c.id); if (v) paintSock(v.m, c, false); }); };
-
-function speedDir(e) {
-  const r = Math.round(e.mph);
-  return r === 0 ? `0 ${unit()}, calm` : speed(e.mph) + (e.dir != null ? ` from ${POINTS[e.dir]}` : '');
-}
-const stationLine = e => speedDir(e) + ' · ' + when(e.t);
-
-function drawStation(id) {
-  const s = byId[id], e = entries[id], m = marks[id];
-  const line = e ? stationLine(e) : 'No reading yet';
-  if (m) {
-    m.lab.textContent = '';
-    if (e || s.start === 'sock') {
-      const b = document.createElement('b'); b.textContent = s.name;
-      m.lab.append(b, document.createElement('br'), e ? speedDir(e) : line);
-      if (e) { const t = document.createElement('small'); t.textContent = when(e.t); m.lab.append(document.createElement('br'), t); }
-    } else m.lab.textContent = s.name;
-    m.el.classList.toggle('old', !!e && isOld(e.t));
-    m.el.classList.toggle('sel', sel === id);
-    m.hit.setAttribute('aria-label', `${s.name}: ${e ? line : 'no reading yet'}. Add its wind.`);
-    drawSock(id);
-    schedulePlace();
-  }
-  const fb = document.querySelector(`#stlist [data-id="${id}"]`);
-  if (fb) fb.textContent = e ? `${s.name}: ${line}` : s.name;
-}
+const drawAllSocks = () => mapCities().forEach(c => { const v = towns.get(c.id); if (v) paintSock(v.m, okWind(c) ? c : null); });
 
 /* Label placement: each label tries six spots around its point and takes the one
    that stays clear of other labels, windsocks, the map's buttons and the map edge. */
@@ -1076,22 +1030,21 @@ function schedulePlace() {
 }
 const overlap = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
 // r = { mph, from } or null, like paintSock
-function sockBox(r, dot, p) {
-  if (!r && dot) return { x: p.x - 9, y: p.y - 9, w: 18, h: 18 };
+function sockBox(r, p) {
   const b = (r ? sockShape(r.mph, r.from, 0, SOCK_ON) : sockShape(0, null, 0, SOCK_OFF)).box;
-  return { x: p.x + b.x0 - 4, y: p.y + b.y0 - 4, w: b.x1 - b.x0 + 8, h: b.y1 - b.y0 + 8 };
+  const k = away ? 1 : WORLD_SOCK;
+  return { x: p.x + b.x0 * k - 4, y: p.y + b.y0 * k - 4, w: (b.x1 - b.x0) * k + 8, h: (b.y1 - b.y0) * k + 8 };
 }
 function placeLabels() {
   const mb = $('mapbox').getBoundingClientRect(), W = mb.width, H = mb.height;
   const rel = el => { const r = el.getBoundingClientRect(); return { x: r.left - mb.left, y: r.top - mb.top, w: r.width, h: r.height }; };
-  const ui = ['.mtitle', '.seg', '.zoom', '.home', '.maplibregl-ctrl-attrib', '#mapmsg']
+  const ui = ['.mtitle', '.seg', '.zoom', '.cities', '.maplibregl-ctrl-attrib', '#mapmsg']
     .map(q => $('mapbox').querySelector(q)).filter(el => el && el.offsetParent).map(rel);
   // The point's own place on screen: a city can sit on the next copy of the world.
   const spot = m => { const r = m.hit.getBoundingClientRect(); return { x: r.left + r.width / 2 - mb.left, y: r.top + r.height / 2 - mb.top }; };
-  const list = away ? cities.filter(c => towns.has(c.id)).map(c => ({ m: towns.get(c.id).m, r: c, left: c.from > 180 && c.from < 360 }))
-    : STATIONS.filter(s => marks[s.id]).map(s => { const e = entries[s.id]; return { m: marks[s.id], r: e ? { mph: e.mph, from: e.dir == null ? null : e.dir * 22.5 } : null, dot: s.start === 'dot', left: s.side === 'left' }; });
+  const list = mapCities().filter(c => towns.has(c.id)).map(c => ({ m: towns.get(c.id).m, r: okWind(c) ? c : null, left: c.from > 180 && c.from < 360 }));
   list.forEach(o => { o.p = spot(o.m); });
-  const socks = list.map(o => sockBox(o.r, o.dot, o.p));
+  const socks = list.map(o => sockBox(o.r, o.p));
   const placed = [];
   list.forEach(({ m, p, left }) => {
     const w = m.lab.offsetWidth, h = m.lab.offsetHeight;
@@ -1101,7 +1054,7 @@ function placeLabels() {
       let score = i * 0.5;                                   // gently prefer the usual spot
       placed.forEach(o => { score += overlap(r, o) * 4; });
       ui.forEach(o => { score += overlap(r, o) * 3; });
-      socks.forEach(o => { score += overlap(r, o); });
+      socks.forEach(o => { score += overlap(r, o) * 2; });
       score += (w * h - overlap(r, { x: 0, y: 0, w: W, h: H })) * 2;   // off the map edge
       if (!best || score < best.score) best = { pos, score, r };
     });
@@ -1110,19 +1063,7 @@ function placeLabels() {
   });
 }
 
-function buildFallbackList() {
-  const box = $('stlist'); box.textContent = '';
-  STATIONS.forEach(s => {
-    const b = document.createElement('button'); b.type = 'button'; b.dataset.id = s.id;
-    b.addEventListener('click', () => tapStation(s.id));
-    box.append(b); drawStation(s.id);
-  });
-}
-
-function mapFailed() {
-  buildFallbackList();
-  $('mapfail').hidden = false;
-}
+function mapFailed() { $('mapfail').hidden = false; }
 $('mapretry').addEventListener('click', () => { $('mapfail').hidden = true; startMap(); });
 
 function showMapMsg(text) { const m = $('mapmsg'); m.textContent = text || ''; m.hidden = !text; schedulePlace(); }
@@ -1133,83 +1074,52 @@ async function startMap() {
     ML = ML || await import(MAPLIBRE);
     map = new ML.Map({
       container: 'map', style: STREET,
-      bounds: bounds(), fitBoundsOptions: { padding: pad() },
-      minZoom: 8, maxZoom: 18, maxPitch: 0,
+      ...worldSpot(), minZoom: 0, maxZoom: 18, maxPitch: 0,
       dragRotate: false, pitchWithRotate: false, touchPitch: false,
       cooperativeGestures: coarse,        // touch: two fingers move the map, one finger scrolls the page
       attributionControl: { compact: false },
     });
   } catch (err) { map = null; mapFailed(); return; }
-  islandView(false);
   map.touchZoomRotate.disableRotation();
   if (map.keyboard && map.keyboard.disableRotation) map.keyboard.disableRotation();
   map.on('move', schedulePlace);
   map.on('idle', schedulePlace);
-  map.on('resize', schedulePlace);
+  map.on('resize', () => { if (!away) worldView(); schedulePlace(); });
   if (document.fonts) document.fonts.ready.then(schedulePlace);
   map.on('error', () => { if (!navigator.onLine) showMapMsg("No internet right now. The map may stay blank until you're back online."); });
-  STATIONS.forEach(s => {
-    const m = makeMarkerEl(s);
-    m.marker = new ML.Marker({ element: m.el, anchor: 'center' }).setLngLat([s.lon, s.lat]).addTo(map);
-    // The button inside carries the name; keep the wrapper out of the tab order.
-    ['tabindex', 'role', 'aria-label'].forEach(a => m.el.removeAttribute(a));
-    marks[s.id] = m;
-    drawStation(s.id);
-  });
-  addByronPin();
-  if (away) showCities(cities.length > 1 ? 'all' : 'near');
+  if (away) showCities(cities.length > 1 ? 'all' : 'near'); else drawTowns();
 }
 
-/* Byron Airport on the map: the same windsock as the stations, flying with Byron's
-   reading (gray and limp when there is none). Tapping it jumps to the Byron strip. */
-let byronMark = null;
-const byronReading = () => {
-  const d = byron.data;
-  return d && d.mph != null ? { mph: d.mph, from: Math.round(d.mph) > 0 ? d.dir : null } : null;
-};
 function goToStrip() {
-  $('byron').scrollIntoView({ block: 'center', behavior: reduce.matches ? 'auto' : 'smooth' });
-  $('byron').focus({ preventScroll: true });
+  $('strip').scrollIntoView({ block: 'center', behavior: reduce.matches ? 'auto' : 'smooth' });
+  $('strip').focus({ preventScroll: true });
 }
-function addByronPin() {
-  const m = makeMarkerEl({ id: 'KC83' }, goToStrip);
-  new ML.Marker({ element: m.el, anchor: 'center' }).setLngLat([BYRON_SPOT.lon, BYRON_SPOT.lat]).addTo(map);
-  ['tabindex', 'role', 'aria-label'].forEach(a => m.el.removeAttribute(a));
-  byronMark = m;
-  drawByronPin();
-}
-function drawByronPin() {
-  const m = byronMark; if (!m) return;
-  const d = byron.data, r = byronReading();
-  const line = r ? speed(r.mph) + (r.from != null ? ` from ${compass(r.from)}` : '')
-    : d ? 'No wind reading right now' : byron.error ? "Couldn't load the wind" : 'Getting the wind…';
-  const b = document.createElement('b'); b.textContent = BYRON_SPOT.name;
-  m.lab.textContent = ''; m.lab.append(b, document.createElement('br'), line);
-  if (r && d.t) { const t = document.createElement('small'); t.textContent = laWhen(d.t); m.lab.append(document.createElement('br'), t); }
-  m.el.classList.toggle('old', !!(r && d.t && isOld(d.t)));
-  m.hit.setAttribute('aria-label', `${BYRON_SPOT.name}: ${line}. Go to Byron's wind.`);
-  paintSock(m, r, false);
-}
-
-/* The cities map: a windsock for every city that was looked up. The title and strip follow the city in "near". */
+/* A windsock for every city: the world cities at first, then the ones that were looked up. The blue strip follows the city that was tapped. */
 const towns = new Map();      // city id → { m, pin }
 function drawTown(c) {
-  const { m } = towns.get(c.id), line = speed(c.mph) + (c.from != null ? ` from ${compass(c.from)}` : '');
+  const { m } = towns.get(c.id), ok = okWind(c), line = ok ? speed(c.mph) + (c.from != null ? ` from ${compass(c.from)}` : '') : '';
   const b = document.createElement('b'); b.textContent = cityName(c);
-  m.lab.textContent = ''; m.lab.append(b, document.createElement('br'), 'about ' + line);
-  m.el.classList.toggle('old', isOld(c.t));
-  m.el.classList.toggle('sel', c === near && cities.length > 1);
-  m.hit.setAttribute('aria-label', `${cityName(c)}: about ${line}. Show its wind.`);
-  paintSock(m, c, false);
+  m.lab.textContent = ''; m.lab.append(b);
+  if (ok) m.lab.append(document.createElement('br'), away ? 'about ' + line : speed(c.mph));     // short labels, so the whole world fits
+  m.el.classList.toggle('old', ok && isOld(c.t));
+  m.el.classList.toggle('sel', c === stripCity() && mapCities().length > 1);
+  m.hit.setAttribute('aria-label', `${cityName(c)}: ${ok ? 'about ' + line : 'no wind yet'}. Show its wind.`);
+  paintSock(m, ok ? c : null);
+}
+function tapTown(c) {
+  if (away) near = c; else { pick = c; count('World city tap', { city: c.name }); }
+  showStrip(); renderBars();
+  if ($('mycheck').textContent) showMine();
+  goToStrip();
 }
 function drawTowns() {
-  const show = map && away ? cities : [];
+  const show = map ? mapCities() : [];
   towns.forEach((v, id) => { if (!show.some(c => c.id === id)) { v.pin.remove(); towns.delete(id); } });
   show.forEach(c => {
     if (!towns.has(c.id)) {
-      const m = makeMarkerEl({ id: c.id }, () => { near = c; showByron(); renderBars(); if ($('mycheck').textContent) showMine(); goToStrip(); });
-      m.el.classList.add('town');
+      const m = makeMarkerEl(() => tapTown(c));
       const pin = new ML.Marker({ element: m.el, anchor: 'center' }).setLngLat([c.lon, c.lat]).addTo(map);
+      // The button inside carries the name; keep the wrapper out of the tab order.
       ['tabindex', 'role', 'aria-label'].forEach(a => m.el.removeAttribute(a));
       towns.set(c.id, { m, pin });
     }
@@ -1218,26 +1128,21 @@ function drawTowns() {
   schedulePlace();
 }
 function showTitles() {
-  $('mapbox').classList.toggle('away', away);
-  $('mapname').textContent = away ? cityName(near) : "Eggy's Island";
-  $('mapsub').textContent = away ? (cityName(near) === near.name ? near.area : '') : 'Tap a station to add its wind';
-  $('mapcat').toggleAttribute('hidden', away);
-  $('mappane').setAttribute('aria-label', away ? 'Map of my cities' : "Weather stations on Eggy's Island");
+  $('mapbox').classList.toggle('world', !away);
+  $('mapname').textContent = away ? cityName(near) : 'Wind around the world';
+  $('mapsub').textContent = away ? (cityName(near) === near.name ? near.area : '') : 'Tap a city to see its wind';
+  $('mappane').setAttribute('aria-label', away ? 'Map of my cities' : 'Wind around the world');
   // The satellite photos only cover the U.S.
-  const photos = !away || cities.every(c => c.us);
+  const photos = away && cities.every(c => c.us);
   $('seg').hidden = !photos;
   if (!photos && $('bSat').getAttribute('aria-pressed') === 'true') setBase(false);
-  $('cities').hidden = !(away ? cities.length > 1 : cities.length);
-  $('cities').textContent = away ? 'See all cities' : 'My cities';
+  $('cities').hidden = cities.length < 2;
 }
 // view: 'new' lands above the city and zooms in, 'near' goes straight there, 'all' fits every city.
 function showCities(view) {
   away = true;
-  store.set('away', true);
-  if (sel) { const old = sel; sel = null; $('entry').hidden = true; drawStation(old); }
   if (map) {
     map.stop();
-    map.setMinZoom(0);
     const at = [near.lon, near.lat];
     if (view === 'all' && cities.length > 1) {
       const v = map.cameraForBounds(allCities(), { padding: { top: 100, bottom: 150, left: 90, right: 115 }, maxZoom: CITY_ZOOM });
@@ -1246,7 +1151,7 @@ function showCities(view) {
       map.jumpTo({ center: at, zoom: CITY_ZOOM - 1.5 }); map.easeTo({ center: at, zoom: CITY_ZOOM, duration: 1200 });
     } else map.jumpTo({ center: at, zoom: CITY_ZOOM });
   }
-  showByron();
+  showStrip();
   renderBars();
 }
 // The smallest box around every city, going across the Pacific when that is shorter.
@@ -1258,13 +1163,13 @@ function allCities() {
   return [[west, Math.min(...lats)], [east, Math.max(...lats)]];
 }
 $('cities').addEventListener('click', () => showCities('all'));
-function backToIsland() {
-  if (!away) return islandView(!reduce.matches);
+// After the last of their cities is removed.
+function backToWorld() {
   away = false;
-  store.set('away', false);
-  if (map) { map.stop(); islandView(false); map.setMinZoom(8); }
-  showByron();
+  worldView();
+  showStrip();
   renderBars();
+  loadWorld();
 }
 
 function setBase(sat) {
@@ -1276,176 +1181,44 @@ $('bMap').addEventListener('click', () => setBase(false));
 $('bSat').addEventListener('click', () => setBase(true));
 $('zin').addEventListener('click', () => map && map.zoomIn({ animate: !reduce.matches }));
 $('zout').addEventListener('click', () => map && map.zoomOut({ animate: !reduce.matches }));
-// The opening view: centered on the middle of the stations, OPEN_ZOOM_IN levels closer
-// than the zoom where all six fit. "Back to island" returns here.
-function islandView(animate) {
-  if (!map) return;
-  const b = bounds(), fitAll = map.cameraForBounds(b, { padding: pad() });
-  const v = { center: [(b[0][0] + b[1][0]) / 2, (b[0][1] + b[1][1]) / 2], zoom: Math.min(18, (fitAll ? fitAll.zoom : 13) + OPEN_ZOOM_IN) };
-  if (animate) map.easeTo(v); else map.jumpTo(v);
+// The opening view: every world city, with room at the sides for the labels.
+function worldSpot() {
+  const lons = WORLD.map(c => c.lon), west = Math.min(...lons), east = Math.max(...lons);
+  const wide = (east - west) / 360 * 512, W = $('map').clientWidth || 400, H = $('map').clientHeight || 480;
+  return { center: [(west + east) / 2, 35], zoom: Math.min(1, Math.max(0, Math.log2(H / 512), Math.log2((W - 150) / wide))) };
 }
-$('home').addEventListener('click', backToIsland);
+function worldView() { if (map) { map.stop(); map.jumpTo(worldSpot()); } }
 
-/* ===== Entry row for one station ===== */
-POINTS.forEach((p, i) => { const o = document.createElement('option'); o.value = i; o.textContent = p; $('edir').append(o); });
-
-function tapStation(id) {
-  openEntry(id);
-  count('Station tap', { station: byId[id].name });
-}
-
-function openEntry(id) {
-  const s = byId[id]; if (!s) return;
-  if (away) backToIsland();
-  const prev = sel; sel = id;
-  if (prev && prev !== id) drawStation(prev);
-  drawStation(id);
-  $('entry').hidden = false;
-  $('ename').textContent = s.name;
-  $('elink').href = STATION_PAGE + encodeURIComponent(s.id);
-  const e = entries[id];
-  $('emph').value = e ? +e.mph.toFixed(1) : '';
-  $('edir').value = e && e.dir != null ? String(e.dir) : '';
-  clearErr($('eerr'), ['emph', 'edir']);
-  $('emsg').textContent = '';
-  $('entry').scrollIntoView({ block: 'nearest', behavior: reduce.matches ? 'auto' : 'smooth' });
-  $('ename').focus({ preventScroll: true });
-}
-
-$('entry').addEventListener('submit', ev => {
-  ev.preventDefault();
-  if (!sel) return;
-  const box = $('eerr');
-  clearErr(box, ['emph', 'edir']);
-  $('emsg').textContent = '';
-  const r = readField(FIELDS.emph);
-  if (r.err) return showErr(box, r.el, r.err);
-  const d = $('edir').value === '' ? null : +$('edir').value;
-  if (Math.round(r.v) > 0 && d == null) return showErr(box, $('edir'), 'Pick the direction the wind is coming from.');
-  entries[sel] = { mph: r.v, dir: Math.round(r.v) > 0 ? d : null, t: Date.now() };
-  saveEntries();
-  drawStation(sel);
-  renderBars();
-  $('emsg').textContent = `${byId[sel].name}: ${stationLine(entries[sel])}`;
-});
-
-$('eclear').addEventListener('click', () => {
-  if (!sel) return;
-  delete entries[sel];
-  saveEntries();
-  $('emph').value = ''; $('edir').value = '';
-  clearErr($('eerr'), ['emph', 'edir']);
-  drawStation(sel);
-  renderBars();
-  $('emsg').textContent = `${byId[sel].name} cleared.`;
-});
-
-/* ===== Byron Airport (KC83) ===== */
-const UNITS = { 'wmoUnit:km_h-1': 0.621371, 'wmoUnit:m_s-1': 2.236936, 'wmoUnit:kn': 1.150779, 'wmoUnit:kt': 1.150779, 'wmoUnit:mi_h-1': 1 };
-function toMph(q) {
-  if (!q || typeof q.value !== 'number' || !Number.isFinite(q.value)) return null;
-  const k = UNITS[q.unitCode];
-  return k ? q.value * k : null;      // an unknown unit is treated as no reading, never guessed
-}
-const byron = { data: null, error: '', loading: false, last: 0, timer: 0 };
-const LA = 'America/Los_Angeles';
-const laDay = t => new Date(t).toLocaleDateString('en-US', { timeZone: LA, month: 'short', day: 'numeric' });
-function laWhen(t) {
-  const time = new Date(t).toLocaleTimeString('en-US', { timeZone: LA, hour: 'numeric', minute: '2-digit' });
-  return laDay(t) === laDay(Date.now()) ? time : laDay(t) + ', ' + time;
-}
-function age(t) {
-  const m = Math.max(0, Math.round((Date.now() - t) / 60000));
-  if (m < 120) return m + ' minutes';
-  const h = Math.floor(m / 60);
-  return h < 48 ? h + ' hours' : Math.floor(h / 24) + ' days';
-}
-
-async function loadByron() {
-  if (byron.loading) return;
-  byron.loading = true;
-  clearTimeout(byron.timer);
-  const ac = new AbortController(), stop = setTimeout(() => ac.abort(), 15000);
-  try {
-    const res = await fetch(BYRON_URL, { headers: { Accept: 'application/geo+json' }, signal: ac.signal });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const obs = ((await res.json()).features || []).map(f => f.properties || {})
-      .filter(o => Number.isFinite(Date.parse(o.timestamp)))
-      .sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp));
-    // Newest reading that has a speed; if none do, the newest one (shown as "No wind reading").
-    const p = obs.find(o => toMph(o.windSpeed) != null) || obs[0] || {};
-    const t = Date.parse(p.timestamp);
-    const dir = p.windDirection && typeof p.windDirection.value === 'number' && Number.isFinite(p.windDirection.value) ? p.windDirection.value : null;
-    byron.data = { mph: toMph(p.windSpeed), dir, t: Number.isFinite(t) ? t : null };
-    byron.error = '';
-  } catch (e) {
-    byron.error = navigator.onLine ? 'failed' : 'offline';
-  } finally {
-    clearTimeout(stop);
-    byron.loading = false;
-    byron.last = Date.now();
-    showByron();
-    renderBars();
-    scheduleByron();
-  }
-}
-function scheduleByron() {
-  clearTimeout(byron.timer);
-  if (document.visibilityState === 'visible') byron.timer = setTimeout(loadByron, Math.max(0, BYRON_EVERY - (Date.now() - byron.last)));
-}
-document.addEventListener('visibilitychange', scheduleByron);
-$('bretry').addEventListener('click', () => { $('btitle').textContent = 'Byron Airport: getting the wind…'; loadByron(); });
-
-// A city's wind in the same strip, while the map is on the cities.
-function showCity() {
-  const title = `${cityName(near)}: ${speed(near.mph)}` + (near.from != null ? ` from ${compass(near.from)}` : '');
-  const sub = `Estimate from Open-Meteo at ${when(near.t)}` + gusts(near);
-  if ($('btitle').textContent !== title) $('btitle').textContent = title;
-  if ($('bsub').textContent !== sub) $('bsub').textContent = sub;
-  $('bretry').hidden = true;
-  $('byron').classList.toggle('old', isOld(near.t));
-  $('bfish').hidden = false;
-  $('bfish').setAttribute('aria-label', `Small koi flying in ${near.name}'s ${speed(near.mph)} wind`);
-  if (!moving()) { bw = bTarget(); paintByron(); }
-}
-function showByron() {
-  drawByronPin();
+/* ===== The blue strip: one city's wind, with a small koi ===== */
+$('bretry').addEventListener('click', loadWorld);
+function showStrip() {
   showTitles();
   drawTowns();
-  if (away) return showCity();
-  const south = km ? '21\u00a0km south' : '13 miles south';
-  const d = byron.data;
-  let title, sub;
-  const reading = d && d.mph != null;
-  if (!d) {
-    if (byron.error) { title = "Byron Airport: couldn't load the wind"; sub = byron.error === 'offline' ? "No internet right now. Try again when you're back online." : 'Check the internet, then try again.'; }
-    else { title = 'Byron Airport: getting the wind…'; sub = `Loads by itself, ${south}.`; }
-  } else {
-    const r = reading ? Math.round(d.mph) : null;
-    title = !reading ? 'Byron Airport: No wind reading right now'
-      : `Byron Airport: ${speed(d.mph)}` + (r > 0 && d.dir != null ? ` from ${compass(d.dir)}` : '');
-    if (!d.t) sub = `Loads by itself, ${south}.`;
-    else if (!reading) sub = `Last report ${laWhen(d.t)}, ${south}.`;
-    else if (isOld(d.t)) sub = `Measured ${age(d.t)} ago, at ${laWhen(d.t)}. ${south}.`;
-    else sub = `Loads by itself. Measured ${laWhen(d.t)}, ${south}.`;
-    if (byron.error) sub += byron.error === 'offline' ? ' No internet right now.' : " Couldn't get a newer reading.";
-  }
+  const c = stripCity(), ok = okWind(c), box = $('bsub');
+  const title = cityName(c) + (ok ? `: ${speed(c.mph)}` + (c.from != null ? ` from ${compass(c.from)}` : '') : worldBusy || !worldError ? ': getting the wind…' : ": couldn't get the wind");
+  const sub = ok ? ` at ${when(c.t)}` + gusts(c) : worldError;
   if ($('btitle').textContent !== title) $('btitle').textContent = title;
-  if ($('bsub').textContent !== sub) $('bsub').textContent = sub;
-  $('bretry').hidden = !byron.error;
-  $('byron').classList.toggle('old', !!(reading && d.t && isOld(d.t)));
-  const c = $('bfish');
-  c.hidden = !reading;
-  c.setAttribute('aria-label', reading ? `Small koi flying in Byron's ${speed(d.mph)} wind` : 'No Byron koi without a reading');
-  if (!moving()) { bw = bTarget(); paintByron(); }
+  // Open-Meteo asks for a link next to its numbers.
+  if (box.dataset.sub !== sub) {
+    box.dataset.sub = sub; box.textContent = '';
+    if (ok) {
+      const a = document.createElement('a'); a.href = 'https://open-meteo.com/'; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = 'Open-Meteo';
+      box.append('Estimate from ', a);
+    }
+    box.append(sub);
+  }
+  $('bretry').hidden = away || worldBusy || !worldError;
+  $('strip').classList.toggle('old', ok && isOld(c.t));
+  $('bfish').hidden = !ok;
+  $('bfish').setAttribute('aria-label', ok ? `Small koi flying in ${c.name}'s ${speed(c.mph)} wind` : 'No koi without a wind');
+  if (!moving()) { bw = bTarget(); paintStrip(); }
 }
 
 // Small koi: the same fish() as the house, scaled down, with a little pole.
 let bw = 0, bph = 1, bctx = null;
-const stripWind = () => (away ? near : byronReading());
 const bTarget = () => { const r = stripWind(); return r ? r.mph : 0; };
-function fitByron() { bctx = fit($('bfish')); }
-function paintByron() {
+function fitStrip() { bctx = fit($('bfish')); }
+function paintStrip() {
   if (!bctx || !stripWind()) return;
   const [g, W, H] = bctx, d = Math.min(2, devicePixelRatio || 1), s = 0.38, ox = 12, oy = 12;
   g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, W, H);
@@ -1459,12 +1232,10 @@ function paintByron() {
 function renderBars() {
   const rows = [];
   // from: degrees the wind comes from, or null (his own wind has no direction)
-  // On the cities map, compare the cities; the island's stations come back with the island.
+  // Compare the cities that are on the map.
   const home = away ? myCity() : null;
   if (my && !home) rows.push({ name: my.how === 'seen' ? 'What I saw' : 'My wind', mph: my.mph, from: null, cls: 'mine', about: my.how !== 'mph' });
-  if (away) cities.forEach(c => rows.push({ name: cityName(c), mph: c.mph, from: c.from, cls: (c === home ? 'mine' : '') + (isOld(c.t) ? ' old' : ''), about: true, city: c }));
-  if (!away && byron.data && byron.data.mph != null) rows.push({ name: 'Byron', mph: byron.data.mph, from: byron.data.dir, cls: byron.data.t && isOld(byron.data.t) ? 'old' : '' });
-  if (!away) STATIONS.forEach(s => { const e = entries[s.id]; if (e) rows.push({ name: s.name, mph: e.mph, from: e.dir == null ? null : e.dir * 22.5, cls: isOld(e.t) ? 'old' : '' }); });
+  mapCities().filter(okWind).forEach(c => rows.push({ name: cityName(c), mph: c.mph, from: c.from, cls: (c === home ? 'mine' : '') + (isOld(c.t) ? ' old' : ''), about: true, city: away ? c : null }));
   const top = Math.max(20, ...rows.map(r => r.mph));
   const ul = $('bars'), held = ul.contains(document.activeElement) ? document.activeElement.dataset.id : null; ul.textContent = '';
   rows.forEach(r => {
@@ -1494,52 +1265,48 @@ function renderBars() {
     if (r.city && r.city.id === held) v.lastChild.focus();
   });
   $('clearcities').hidden = !(away && cities.length > 1);      // one city has its own ×
-  $('cmpnote').textContent = away ? 'Look up another city to add it here.' : rows.length ? 'Fill in a station to add it here.' : 'Fly the fish or fill in a station to compare.';
+  $('cmpnote').textContent = away ? 'Look up another city to add it here.' : 'Look up your city to see its wind on the map.';
 }
 
 /* ===== Online / offline ===== */
 addEventListener('offline', () => {
   showMapMsg("No internet right now. The map may stay blank until you're back online.");
-  byron.error = 'offline'; showByron();
 });
 addEventListener('online', () => {
   showMapMsg('');
   if (!map) { $('mapfail').hidden = true; startMap(); }
-  loadByron();
+  loadWorld();
 });
 
-/* ===== Animation: one loop for the house fish, Byron koi and map windsocks ===== */
+/* ===== Animation: one loop for the house fish, strip koi and map windsocks ===== */
 function tick(t) {
   const dt = Math.min(0.05, (t - last) / 1000 || 0); last = t;
   if (moving()) {
     w += (target - w) * Math.min(1, dt * 3);
     if (Math.abs(target - w) < 0.01) w = target;     // land exactly on it, or effects that start at this speed never do
     ph += dt * (0.5 + Math.min(w, 110) * 0.1); paint();
-    if (stripWind()) { const bt = bTarget(); bw += (bt - bw) * Math.min(1, dt * 3); bph += dt * (0.5 + Math.min(bw, 110) * 0.1); paintByron(); }
+    if (stripWind()) { const bt = bTarget(); bw += (bt - bw) * Math.min(1, dt * 3); bph += dt * (0.5 + Math.min(bw, 110) * 0.1); paintStrip(); }
     sockT += dt;
-    STATIONS.forEach(s => { const e = entries[s.id]; if (e && e.mph > 0) drawSock(s.id); });
-    const br = byronMark && byronReading();
-    if (br && br.mph > 0) paintSock(byronMark, br, false);
-    towns.forEach((v, id) => { const c = cities.find(o => o.id === id); if (c && c.mph > 0) paintSock(v.m, c, false); });
+    mapCities().forEach(c => { const v = towns.get(c.id); if (v && c.mph > 0) paintSock(v.m, c); });
   }
   requestAnimationFrame(tick);
 }
 
-// Refresh "old" fading, dates and Byron's age once a minute.
-setInterval(() => { STATIONS.forEach(s => drawStation(s.id)); renderBars(); showByron(); if (play == null) render(); refreshCities(); }, 60000);
+// Refresh "old" fading and dates once a minute, and the wind when it is due.
+setInterval(() => { renderBars(); showStrip(); if (play == null) render(); refreshCities(); loadWorld(); }, 60000);
 
 /* ===== Start ===== */
 live = fit($('live'));
-fitByron();
+fitStrip();
 new ResizeObserver(() => { live = fit($('live')); paint(); }).observe($('live'));
 restoreForm();
 showName();
 motionPref();
 render();
 renderBars();
-showByron();
+showStrip();
 startMap();
-loadByron();
+loadWorld();
 refreshCities();
 startHelp();
 requestAnimationFrame(tick);

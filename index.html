@@ -21,8 +21,8 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600&family=Nunito:wght@400;700&display=swap">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@6.21.0/dist/maplibre-gl.css">
 <!-- Raise both v numbers whenever style.css or app.js changes, so browsers never mix old and new files. -->
-<link rel="stylesheet" href="style.css?v=11">
-<script src="app.js?v=13" defer></script>
+<link rel="stylesheet" href="style.css?v=12">
+<script src="app.js?v=14" defer></script>
 <script>
 // Visitor counts (Umami). The page title can hold a child's saved name, so always send the plain title instead.
 function cleanVisit(type, payload) { return { ...payload, title: 'Backyard wind fish' }; }
@@ -125,12 +125,12 @@ function cleanVisit(type, payload) { return { ...payload, title: 'Backyard wind 
   <p class="small copy">© 2026 nkeikon</p>
 </section>
 
-<section class="pane mappane" id="mappane" aria-label="Weather stations on Eggy's Island">
+<section class="pane mappane" id="mappane" aria-label="Wind around the world">
   <div class="mapbox" id="mapbox">
     <div id="map" class="map"></div>
     <div class="mtop">
-      <div class="mtitle"><div class="mname"><svg class="cat" id="mapcat" viewBox="0 0 32 32" aria-hidden="true"><path d="M22.5 27c6 0 7.5-6.5 3.5-10" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round"/><ellipse cx="16" cy="22.5" rx="8" ry="7" fill="#111"/><path d="M10.6 9.5 10.8 2.6 15 7.2zM21.4 9.5 21.2 2.6 17 7.2z" fill="#111"/><circle cx="16" cy="12.2" r="6.6" fill="#111"/><ellipse cx="13.4" cy="12" rx="1.5" ry="1.9" fill="#ffd23f"/><ellipse cx="18.6" cy="12" rx="1.5" ry="1.9" fill="#ffd23f"/><ellipse cx="13.4" cy="12" rx=".5" ry="1.4" fill="#111"/><ellipse cx="18.6" cy="12" rx=".5" ry="1.4" fill="#111"/><path d="M15.2 14.6h1.6l-.8.9z" fill="#f08da0"/></svg><h2 id="mapname">Eggy's Island</h2></div><p id="mapsub">Tap a station to add its wind</p></div>
-      <div class="seg" id="seg" role="group" aria-label="Map style">
+      <div class="mtitle"><h2 id="mapname">Wind around the world</h2><p id="mapsub">Tap a city to see its wind</p></div>
+      <div class="seg" id="seg" hidden role="group" aria-label="Map style">
         <button type="button" id="bMap" aria-pressed="true">Map</button>
         <button type="button" id="bSat" aria-pressed="false">Satellite</button>
       </div>
@@ -139,33 +139,19 @@ function cleanVisit(type, payload) { return { ...payload, title: 'Backyard wind 
       <button type="button" id="zin" aria-label="Zoom in">+</button>
       <button type="button" id="zout" aria-label="Zoom out">−</button>
     </div>
-    <button type="button" class="home cities" id="cities" hidden>See all cities</button>
-    <button type="button" class="home" id="home">Back to island</button>
+    <button type="button" class="cities" id="cities" hidden>See all cities</button>
     <p class="mapmsg" id="mapmsg" role="status" hidden></p>
     <div class="mapfail" id="mapfail" hidden>
-      <p><b>The map couldn't load.</b> Check the internet, then try again. You can still add a station's wind:</p>
-      <div class="stlist" id="stlist"></div>
+      <p><b>The map couldn't load.</b> Check the internet, then try again.</p>
       <button type="button" id="mapretry">Try again</button>
     </div>
   </div>
 
-  <form class="entry" id="entry" novalidate hidden>
-    <h3 class="ename" id="ename" tabindex="-1">Station</h3>
-    <p class="steps"><span><b>1.</b> Look up its wind.</span> <span><b>2.</b> Type the mph and where the wind comes from.</span> <span><b>3.</b> Press Fly.</span></p>
-    <a class="lookup" id="elink" href="#" target="_blank" rel="noopener noreferrer">Look up its wind <span aria-hidden="true">↗</span><span class="sr"> (opens Weather Underground in a new tab)</span></a>
-    <label class="ef">mph<input type="text" id="emph" inputmode="decimal" autocomplete="off" aria-describedby="eerr"></label>
-    <label class="ef ef-dir">From<select id="edir" aria-describedby="eerr"><option value="">Pick</option></select></label>
-    <button class="go efly" type="submit">Fly</button>
-    <button class="plain" type="button" id="eclear">Clear</button>
-    <p class="err" id="eerr" aria-live="assertive"></p>
-    <p class="res" id="emsg" aria-live="polite"></p>
-  </form>
-
-  <div class="byron" id="byron" tabindex="-1">
-    <canvas id="bfish" role="img" aria-label="Byron koi"></canvas>
+  <div class="strip" id="strip" tabindex="-1">
+    <canvas id="bfish" role="img" aria-label="Small koi"></canvas>
     <div class="btext" aria-live="polite">
-      <p class="bt" id="btitle">Byron Airport: getting the wind…</p>
-      <p class="bs" id="bsub">Loads by itself, 13 miles south.</p>
+      <p class="bt" id="btitle">Getting the wind…</p>
+      <p class="bs" id="bsub"></p>
     </div>
     <button type="button" class="bretry" id="bretry" hidden>Try again</button>
   </div>
@@ -173,7 +159,7 @@ function cleanVisit(type, payload) { return { ...payload, title: 'Backyard wind 
   <section class="compare" aria-labelledby="cmp-h">
     <h2 id="cmp-h" tabindex="-1">Compare the wind</h2>
     <ul class="bars" id="bars"></ul>
-    <p class="small" id="cmpnote">Fill in a station to add it here.</p>
+    <p class="small" id="cmpnote">Look up your city to see its wind on the map.</p>
     <button class="link" type="button" id="clearcities" hidden>Clear all cities</button>
   </section>
 </section>
